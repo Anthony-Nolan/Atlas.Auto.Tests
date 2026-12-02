@@ -56,6 +56,8 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
     private async Task ApplyTestValues(string appKey)
     {
         var appName = _azureResource.FunctionApps[appKey];
+        await CheckRunsOnOneInstance(appName);
+
         var testValues = FunctionAppTestSettings.Values[appKey];
         var current = await ReadSettings(appName, [.. testValues.Keys, OriginalSettingsMarker]);
 
@@ -110,6 +112,20 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
 
         _logger.LogInformation("Azure:ChangeFunctionAppSettings is false: {AppKey:l} settings are left as they are", appKey);
         return false;
+    }
+
+    /// <summary>
+    /// The wait for the restart asks the host of one instance only (<see cref="FunctionAppHelper.GetRunningHostStartTime"/>).
+    /// On more instances an old one may still process messages with the deployed values after the wait, so the tests would get
+    /// either value: we do not change the settings then, and the tests that need them fail with this reason (ATL-569).
+    /// </summary>
+    private async Task CheckRunsOnOneInstance(string appName)
+    {
+        var scaleLimit = await _functionAppHelper.GetScaleLimit(appName);
+        if (scaleLimit != 1)
+            throw new InvalidOperationException(
+                $"{appName} may run on more than one instance (functionAppScaleLimit = {scaleLimit?.ToString() ?? "not set"}): " +
+                "the tests wait for the restart of one instance only, so its settings are not changed. Run with scale limit 1.");
     }
 
     private async Task<IReadOnlyDictionary<string, string?>> ReadSettings(string appName, IEnumerable<string> settingKeys)

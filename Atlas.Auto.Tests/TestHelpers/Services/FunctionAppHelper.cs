@@ -70,6 +70,16 @@ internal class FunctionAppHelper(
             retry.FunctionAppRestart, $"Wait for {functionAppName} host to run");
     }
 
+    /// <returns>
+    /// How many instances the function app may scale out to (functionAppScaleLimit), or null when it has no limit of its own
+    /// and may scale out to the maximum of its plan.
+    /// </returns>
+    public async Task<int?> GetScaleLimit(string functionAppName)
+    {
+        var config = await GetSite(functionAppName).GetWebSiteConfig().GetAsync();
+        return config.Value.Data.FunctionAppScaleLimit;
+    }
+
     /// <returns>App state as Azure reports it, e.g. "Running" or "Stopped".</returns>
     public async Task<string> GetState(string functionAppName)
     {
@@ -79,6 +89,10 @@ internal class FunctionAppHelper(
     /// <summary>
     /// Asks the Functions host for its status (admin endpoint, master key from ARM).
     /// </summary>
+    /// <remarks>
+    /// The endpoint answers from one instance only, so the result is the start time of the app only while it runs on one instance
+    /// (see <see cref="GetScaleLimit"/>).
+    /// </remarks>
     /// <returns>When the running host process started, or null while the host is not running.</returns>
     public async Task<DateTimeOffset?> GetRunningHostStartTime(string functionAppName)
     {
