@@ -29,6 +29,7 @@ internal class PrecomputedGenotypeSetTests : SearchTestBase
     [Test]
     [AutoTest("QA-2881")]
     [RequiresAppInsights]
+    [RequiresDonorGenotypePrecomputation]
     public async Task Search_Donor_10_10_UsesPrecomputedGenotypeSets()
     {
         var steps = GetSearchTestSteps(nameof(Search_Donor_10_10_UsesPrecomputedGenotypeSets));
