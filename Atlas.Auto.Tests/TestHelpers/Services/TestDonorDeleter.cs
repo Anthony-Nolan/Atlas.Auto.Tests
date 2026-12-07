@@ -26,7 +26,7 @@ internal class TestDonorDeleter
         if (donorCodes.Count > 0)
         {
             var deleteResult = await TryDeleteFromDonorStore(donorCodes);
-            _logger.LogInformation("Donors deletion from donor store {Outcome:l}", deleteResult ? "was successful" : "failed");
+            _logger.LogInformation("Donors deletion from donor store {Outcome}", deleteResult ? "was successful" : "failed");
         }
 
         // Also the searchable donors no longer in the donor store: a clean-up that stopped between its two steps
@@ -39,7 +39,7 @@ internal class TestDonorDeleter
         }
 
         var availabilityResult = await TrySetAsUnavailable(searchableCodes);
-        _logger.LogInformation("Setting donors as unavailable for search {Outcome:l}", availabilityResult ? "was successful" : "failed");
+        _logger.LogInformation("Setting donors as unavailable for search {Outcome}", availabilityResult ? "was successful" : "failed");
     }
 
     private async Task<IReadOnlyCollection<string>> GetSearchableAutoTestDonorCodes()
