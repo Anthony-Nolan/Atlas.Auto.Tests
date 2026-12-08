@@ -207,6 +207,14 @@ internal class DonorImportWorkflow
         }, _retry.CheckDonorsInMatching, $"Fetch matching HLA at {locus} for donor {atlasDonorId}");
     }
 
+    /// <summary>
+    /// The donor's HLA at one locus in the matching database, read once: for donors whose rows are already written.
+    /// </summary>
+    public async Task<IReadOnlyCollection<MatchingHla>> ReadMatchingHla(int atlasDonorId, Locus locus)
+    {
+        return await _matchingHlaSqlHelper.GetMatchingHla(atlasDonorId, locus);
+    }
+
     /// <inheritdoc cref="MatchingHlaSqlHelper.FindDonorLoadedByDataRefreshWithNewAllele"/>
     public async Task<MatchingAlgorithmDonor?> FindDonorLoadedByDataRefreshWithNewAllele(Locus locus)
     {

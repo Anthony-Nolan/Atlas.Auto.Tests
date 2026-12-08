@@ -27,7 +27,7 @@ internal class DataRefreshResultTests : TestBase
     {
         var steps = new DonorImportTestSteps(Provider, BuildTestLogger(nameof(DataRefresh_NewAlleleDonors_HaveNoPGroupsInMatching)));
 
-        // Real donors the refresh loaded and donor management has not updated since: one per locus with NEW
+        // Real donors the refresh loaded and donor management has not updated since: one per locus with NEW, each donor once
         var donors = await steps.FindDonorsLoadedByDataRefreshWithNewAllele();
         if (donors.Count == 0)
         {
@@ -36,7 +36,7 @@ internal class DataRefreshResultTests : TestBase
         }
 
         // Matching tables: NEW has no P groups, every known allele has P groups
-        foreach (var donor in donors.Values)
+        foreach (var donor in donors)
         {
             await steps.NewAllelesShouldHaveNoPGroups(donor);
         }

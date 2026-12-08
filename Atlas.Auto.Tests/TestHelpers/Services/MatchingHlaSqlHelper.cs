@@ -54,12 +54,17 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
     /// positions if there is one. Data refresh writes DonorManagementLogs.SequenceNumberOfLastUpdate = -1; donor
     /// management writes the Service Bus sequence number, so -1 means donor management has not updated it since.
     /// </summary>
+    /// <remarks>
+    /// The -1 comes from Atlas DonorImporter (data refresh), next to "TODO: ATLAS-972: Confirm this is unused and remove".
+    /// If Atlas removes it, this finds no donor and the test becomes Inconclusive: look here first.
+    /// </remarks>
     /// <returns>Null if the environment has no such donor.</returns>
     public async Task<MatchingAlgorithmDonor?> FindDonorLoadedByDataRefreshWithNewAllele(Locus locus)
     {
         var suffix = TableSuffixes[locus];
 
-        // Starts from the MatchingHlaAt index on HlaNameId, so it does not scan the Donors table (44 million rows on DEV)
+        // Starts from the MatchingHlaAt index on HlaNameId, so it does not scan the Donors table (44 million rows on DEV).
+        // ORDER BY: a donor with NEW at both positions first (NewPositionCount 2), then the lowest DonorId, so reruns pick the same donor
         var sql = $"""
             SELECT TOP 1 d.*
             FROM (
@@ -78,6 +83,6 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
         var donors = await ctx.Donors
             .FromSqlRaw(sql, new SqlParameter("@newAllele", HlaTypings.NewAllele))
             .ToListAsync();
-        return donors.SingleOrDefault();
+        return donors.FirstOrDefault();
     }
 }

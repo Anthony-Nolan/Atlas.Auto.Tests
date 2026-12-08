@@ -269,8 +269,11 @@ internal class DonorImportTestSteps
     /// For each matching locus, a donor the last data refresh loaded with NEW at that locus (see
     /// <see cref="MatchingHlaSqlHelper.FindDonorLoadedByDataRefreshWithNewAllele"/>).
     /// </summary>
-    /// <returns>Only the loci the environment has such a donor for: real donor data, not test donors.</returns>
-    public async Task<IReadOnlyDictionary<Locus, MatchingAlgorithmDonor>> FindDonorsLoadedByDataRefreshWithNewAllele()
+    /// <returns>
+    /// Real donors, not test donors, each once: a donor with NEW at two loci can be found for both. Loci the environment
+    /// has no such donor for are logged as a warning and left out.
+    /// </returns>
+    public async Task<IReadOnlyCollection<MatchingAlgorithmDonor>> FindDonorsLoadedByDataRefreshWithNewAllele()
     {
         var donors = new Dictionary<Locus, MatchingAlgorithmDonor>();
         foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
@@ -288,38 +291,63 @@ internal class DonorImportTestSteps
             donors[locus] = donor;
         }
 
-        return donors;
+        var distinctDonors = donors.Values.DistinctBy(d => d.DonorId).ToList();
+        Logger.LogInformation("Checking {DonorCount} donor(s) for NEW at {Loci}",
+            distinctDonors.Count, string.Join(", ", donors.Keys));
+        return distinctDonors;
     }
 
     /// <summary>
     /// <see cref="NewAlleleShouldHaveNoPGroups"/> for a donor already in the matching database: the positions with NEW
-    /// are taken from its typing in the Donors table, at every matching locus.
+    /// are taken from its typing in the Donors table, at every matching locus. The rows are read once, without waiting:
+    /// data refresh wrote them before the database became active.
     /// </summary>
     public async Task NewAllelesShouldHaveNoPGroups(MatchingAlgorithmDonor donor)
     {
         var hla = donor.GetHla().ToPhenotypeInfo();
         foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
         {
+            var positions = await _workflow.ReadMatchingHla(donor.DonorId, locus);
+
+            // C and DQB1 can be untyped in real data (GetHla gives ""): Atlas writes no matching rows for them
+            var isUntyped = string.IsNullOrEmpty(hla.GetPosition(locus, LocusPosition.One))
+                            && string.IsNullOrEmpty(hla.GetPosition(locus, LocusPosition.Two));
+            if (isUntyped)
+            {
+                positions.Should().BeEmpty("Donor {0} is untyped at {1}, so it should have no matching rows there", donor.DonorId, locus);
+                continue;
+            }
+
             var newPositions = new[] { LocusPosition.One, LocusPosition.Two }
                 .Where(position => hla.GetPosition(locus, position) == HlaTypings.NewAllele)
                 .ToList();
-            await DonorLocusShouldHaveExpectedPGroups(donor.DonorId, locus, newPositions);
+            MatchingHlaShouldHaveExpectedPGroups(donor.DonorId, locus, positions, newPositions);
         }
     }
 
+    /// <summary>
+    /// Waits until donor management has written the donor's rows at the locus (a donor just imported), then checks them.
+    /// </summary>
     /// <param name="newPositions">Positions that have NEW at this locus: no P groups; the rest must have P groups.</param>
     private async Task DonorLocusShouldHaveExpectedPGroups(int atlasDonorId, Locus locus, IReadOnlyCollection<LocusPosition> newPositions)
     {
         var positions = await _workflow.FetchMatchingHla(atlasDonorId, locus);
         positions.Should().NotBeNull("Donor {0} should have both positions at {1} in the matching database", atlasDonorId, locus);
+        MatchingHlaShouldHaveExpectedPGroups(atlasDonorId, locus, positions!, newPositions);
+    }
 
+    /// <param name="positions">The donor's matching rows at the locus.</param>
+    /// <param name="newPositions">Positions that have NEW at this locus: no P groups; the rest must have P groups.</param>
+    private static void MatchingHlaShouldHaveExpectedPGroups(
+        int atlasDonorId, Locus locus, IReadOnlyCollection<MatchingHla> positions, IReadOnlyCollection<LocusPosition> newPositions)
+    {
         using (new AssertionScope())
         {
-            positions!.Should().HaveCount(2, "Donor {0} should have one row per position at {1}", atlasDonorId, locus);
+            positions.Should().HaveCount(2, "Donor {0} should have one row per position at {1}", atlasDonorId, locus);
 
             foreach (var position in new[] { LocusPosition.One, LocusPosition.Two })
             {
-                var actual = positions!.SingleOrDefault(p => p.Position == position);
+                var actual = positions.SingleOrDefault(p => p.Position == position);
                 actual.Should().NotBeNull("Donor {0} should have {1} {2} in the matching database", atlasDonorId, locus, position);
                 if (actual is null) continue;
 
