@@ -18,7 +18,7 @@ internal class PollyRetry
         RetryPolicy policy,
         string operationName) where TResult : class
     {
-        _logger.LogInformation("{OperationName:l} — starting (up to {RetryCount} retries, {IntervalSeconds}s interval)",
+        _logger.LogInformation("{OperationName} — starting (up to {RetryCount} retries, {IntervalSeconds}s interval)",
             operationName, policy.RetryCount, policy.IntervalSeconds);
 
         var lastRetry = 0;
@@ -31,16 +31,16 @@ internal class PollyRetry
                 {
                     lastRetry = retry;
                     var reason = FormatFailureReason(outcome.Exception);
-                    _logger.LogWarning("{Reason:l}. Retry {Retry}/{RetryCount} in {Delay}s",
+                    _logger.LogWarning("{Reason}. Retry {Retry}/{RetryCount} in {Delay}s",
                         reason, retry, policy.RetryCount, timespan.TotalSeconds);
                 });
 
         var result = await pollyPolicy.ExecuteAsync(action);
 
         if (lastRetry == 0)
-            _logger.LogInformation("{OperationName:l} — finished (no retries needed)", operationName);
+            _logger.LogInformation("{OperationName} — finished (no retries needed)", operationName);
         else
-            _logger.LogInformation("{OperationName:l} — finished ({LastRetry} {RetryWord:l})",
+            _logger.LogInformation("{OperationName} — finished ({LastRetry} {RetryWord})",
                 operationName, lastRetry, lastRetry == 1 ? "retry" : "retries");
 
         return result;

@@ -48,7 +48,7 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
         }
         catch (Exception e)
         {
-            _logger.LogError(e, "{AppKey:l}: could not set the test settings; the tests that need them will fail", appKey);
+            _logger.LogError(e, "{AppKey}: could not set the test settings; the tests that need them will fail", appKey);
             SetUpErrors[appKey] = e.Message;
         }
     }
@@ -69,7 +69,7 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
             key => key,
             key => markerValues.TryGetValue(key, out var deployedValue) ? deployedValue : current[key]);
         if (marker != null)
-            _logger.LogWarning("{AppName:l}: an earlier run did not restore its settings; deployed values: {Deployed:l}",
+            _logger.LogWarning("{AppName}: an earlier run did not restore its settings; deployed values: {Deployed}",
                 appName, string.Join(", ", deployed));
 
         var newValues = new Dictionary<string, string?>(testValues)
@@ -92,7 +92,7 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
         if (marker == null)
         {
             // Setup did not change this app, or a deployment has replaced its settings since
-            _logger.LogInformation("{AppName:l}: no test settings to restore", appName);
+            _logger.LogInformation("{AppName}: no test settings to restore", appName);
             return;
         }
 
@@ -110,7 +110,7 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
         if (_azureResource.ChangeFunctionAppSettings)
             return true;
 
-        _logger.LogInformation("Azure:ChangeFunctionAppSettings is false: {AppKey:l} settings are left as they are", appKey);
+        _logger.LogInformation("Azure:ChangeFunctionAppSettings is false: {AppKey} settings are left as they are", appKey);
         return false;
     }
 
@@ -135,7 +135,7 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
         {
             values[settingKey] = await _functionAppHelper.GetAppSetting(appName, settingKey);
         }
-        _logger.LogInformation("{AppName:l} settings: {Settings:l}", appName, string.Join(", ", values));
+        _logger.LogInformation("{AppName} settings: {Settings}", appName, string.Join(", ", values));
         return values;
     }
 
@@ -145,7 +145,7 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
         if (newValues.All(v => currentValues[v.Key] == v.Value))
         {
             // A run stopped right after it changed them may have left the function app restarting
-            _logger.LogInformation("{AppName:l} settings are already set", appName);
+            _logger.LogInformation("{AppName} settings are already set", appName);
             if (!await _functionAppHelper.WaitForRunningHost(appName))
                 throw new InvalidOperationException($"{appName} host is not running");
             return;
