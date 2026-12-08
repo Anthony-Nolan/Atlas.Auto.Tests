@@ -7,6 +7,7 @@ using Atlas.Auto.Tests.TestHelpers.SourceData;
 using Atlas.Auto.Tests.TestHelpers.Workflows;
 using Atlas.Client.Models.SupportMessages;
 using Atlas.Common.Public.Models.GeneticData;
+using Atlas.Common.Public.Models.GeneticData.PhenotypeInfo.TransferModels;
 using Atlas.DonorImport.FileSchema.Models;
 using DonorImportRequest = Atlas.Auto.Tests.TestHelpers.Data.DonorImportRequest;
 using FluentAssertions;
@@ -261,6 +262,48 @@ internal class DonorImportTestSteps
         foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
         {
             await DonorLocusShouldHaveExpectedPGroups(atlasDonorId, locus, locus == newLocus ? newPositions : []);
+        }
+    }
+
+    /// <summary>
+    /// For each matching locus, a donor the last data refresh loaded with NEW at that locus (see
+    /// <see cref="MatchingHlaSqlHelper.FindDonorLoadedByDataRefreshWithNewAllele"/>).
+    /// </summary>
+    /// <returns>Only the loci the environment has such a donor for: real donor data, not test donors.</returns>
+    public async Task<IReadOnlyDictionary<Locus, MatchingAlgorithmDonor>> FindDonorsLoadedByDataRefreshWithNewAllele()
+    {
+        var donors = new Dictionary<Locus, MatchingAlgorithmDonor>();
+        foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+        {
+            var donor = await _workflow.FindDonorLoadedByDataRefreshWithNewAllele(locus);
+            if (donor is null)
+            {
+                Logger.LogWarning("No donor loaded by the last data refresh has NEW at {Locus}: environment data, {Locus} is not checked",
+                    locus, locus);
+                continue;
+            }
+
+            Logger.LogInformation("Donor {DonorId} ({ExternalDonorCode}) loaded by the last data refresh has NEW at {Locus}",
+                donor.DonorId, donor.ExternalDonorCode, locus);
+            donors[locus] = donor;
+        }
+
+        return donors;
+    }
+
+    /// <summary>
+    /// <see cref="NewAlleleShouldHaveNoPGroups"/> for a donor already in the matching database: the positions with NEW
+    /// are taken from its typing in the Donors table, at every matching locus.
+    /// </summary>
+    public async Task NewAllelesShouldHaveNoPGroups(MatchingAlgorithmDonor donor)
+    {
+        var hla = donor.GetHla().ToPhenotypeInfo();
+        foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+        {
+            var newPositions = new[] { LocusPosition.One, LocusPosition.Two }
+                .Where(position => hla.GetPosition(locus, position) == HlaTypings.NewAllele)
+                .ToList();
+            await DonorLocusShouldHaveExpectedPGroups(donor.DonorId, locus, newPositions);
         }
     }
 

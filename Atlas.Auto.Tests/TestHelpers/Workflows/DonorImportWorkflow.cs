@@ -207,6 +207,12 @@ internal class DonorImportWorkflow
         }, _retry.CheckDonorsInMatching, $"Fetch matching HLA at {locus} for donor {atlasDonorId}");
     }
 
+    /// <inheritdoc cref="MatchingHlaSqlHelper.FindDonorLoadedByDataRefreshWithNewAllele"/>
+    public async Task<MatchingAlgorithmDonor?> FindDonorLoadedByDataRefreshWithNewAllele(Locus locus)
+    {
+        return await _matchingHlaSqlHelper.FindDonorLoadedByDataRefreshWithNewAllele(locus);
+    }
+
     public async Task<DonorCheckResult<MatchingAlgorithmDonor>?> CheckDonorInfoInMatchingAlgorithmIsAsExpected(IEnumerable<DonorUpdate> donorUpdates)
     {
         var expected = donorUpdates.ToList();

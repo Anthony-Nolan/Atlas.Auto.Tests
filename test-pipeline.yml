@@ -36,6 +36,8 @@ extends:
         - DonorImport_DiffModeHappyPathTests
         - DonorImport_DiffModeExceptionPathTests
         - DonorImport_FullModeExceptionPathTests
+        DataRefresh:
+        - DataRefresh_DataRefreshResultTests
 
     - name: searchAndScoring
       displayName: "Search, Scoring & Repeat Search"

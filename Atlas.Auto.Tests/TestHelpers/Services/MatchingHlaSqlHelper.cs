@@ -1,5 +1,6 @@
 using Atlas.Auto.Tests.TestHelpers.Data;
 using Atlas.Auto.Tests.TestHelpers.Data.Entities;
+using Atlas.Auto.Tests.TestHelpers.SourceData;
 using Atlas.Common.Public.Models.GeneticData;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -46,5 +47,37 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
         return await ctx.Database
             .SqlQueryRaw<MatchingHla>(sql, new SqlParameter("@donorId", atlasDonorId))
             .ToListAsync();
+    }
+
+    /// <summary>
+    /// A donor the last data refresh loaded into the active matching database, with NEW at the locus: NEW at both
+    /// positions if there is one. Data refresh writes DonorManagementLogs.SequenceNumberOfLastUpdate = -1; donor
+    /// management writes the Service Bus sequence number, so -1 means donor management has not updated it since.
+    /// </summary>
+    /// <returns>Null if the environment has no such donor.</returns>
+    public async Task<MatchingAlgorithmDonor?> FindDonorLoadedByDataRefreshWithNewAllele(Locus locus)
+    {
+        var suffix = TableSuffixes[locus];
+
+        // Starts from the MatchingHlaAt index on HlaNameId, so it does not scan the Donors table (44 million rows on DEV)
+        var sql = $"""
+            SELECT TOP 1 d.*
+            FROM (
+                SELECT m.DonorId, COUNT(*) AS NewPositionCount
+                FROM MatchingHlaAt{suffix} m
+                WHERE m.HlaNameId IN (SELECT n.Id FROM HlaNames n WHERE n.Name = @newAllele)
+                GROUP BY m.DonorId
+            ) withNew
+            JOIN DonorManagementLogs l ON l.DonorId = withNew.DonorId
+            JOIN Donors d ON d.DonorId = withNew.DonorId
+            WHERE l.SequenceNumberOfLastUpdate = -1 AND d.IsAvailableForSearch = 1
+            ORDER BY withNew.NewPositionCount DESC, d.DonorId
+            """;
+
+        await using var ctx = matchingFactory.CreateDbContext();
+        var donors = await ctx.Donors
+            .FromSqlRaw(sql, new SqlParameter("@newAllele", HlaTypings.NewAllele))
+            .ToListAsync();
+        return donors.SingleOrDefault();
     }
 }
