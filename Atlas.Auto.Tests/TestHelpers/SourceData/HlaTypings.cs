@@ -116,7 +116,8 @@ namespace Atlas.Auto.Tests.TestHelpers.SourceData
         public const string NewAllele = "NEW";
 
         /// <summary>
-        /// QA-2423 Test Data before a NEW allele is put in: valid at every locus, so every allele has P groups.
+        /// QA-2423 Test Data before a NEW allele is put in: valid at every locus, so every allele at a matching locus
+        /// (all but DPB1) has P groups.
         /// </summary>
         private static readonly PhenotypeInfo<string> NewAlleleTestBase = new(
             "*01:01:01:01", "*03:01:01",

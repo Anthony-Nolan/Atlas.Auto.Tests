@@ -22,6 +22,9 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
         [Locus.Drb1] = "DRB1",
     };
 
+    /// <summary>Loci that have HLA tables in the matching database: all but DPB1.</summary>
+    public static IEnumerable<Locus> MatchingLoci => TableSuffixes.Keys;
+
     /// <returns>The donor's positions at the locus; empty until donor management has written the donor.</returns>
     public async Task<IReadOnlyCollection<MatchingHla>> GetMatchingHla(int atlasDonorId, Locus locus)
     {

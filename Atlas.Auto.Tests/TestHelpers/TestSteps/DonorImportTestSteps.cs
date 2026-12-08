@@ -2,8 +2,9 @@ using Atlas.Auto.Tests.TestHelpers.Assertions.DonorImport;
 using Atlas.Auto.Tests.TestHelpers.Builders;
 using Atlas.Auto.Tests.TestHelpers.Data.Entities;
 using Atlas.Auto.Tests.TestHelpers.Extensions;
-using Atlas.Auto.Tests.TestHelpers.Workflows;
+using Atlas.Auto.Tests.TestHelpers.Services;
 using Atlas.Auto.Tests.TestHelpers.SourceData;
+using Atlas.Auto.Tests.TestHelpers.Workflows;
 using Atlas.Client.Models.SupportMessages;
 using Atlas.Common.Public.Models.GeneticData;
 using Atlas.DonorImport.FileSchema.Models;
@@ -248,12 +249,23 @@ internal class DonorImportTestSteps
     }
 
     /// <summary>
-    /// A NEW allele cannot be matched, so the matching database keeps it as an HLA name with no P groups, while the
-    /// other allele at the locus keeps its P groups (QA-2423).
+    /// A NEW allele cannot be matched, so the matching database keeps it as an HLA name with no P groups, while every
+    /// other allele of the donor keeps its P groups (QA-2423). All matching loci are checked, not only the NEW one:
+    /// so a locus with NEW at both positions still has its P group table checked on the other donors.
     /// </summary>
     /// <param name="atlasDonorId">Atlas donor id: the DonorId of the matching tables.</param>
-    /// <param name="newPositions">Positions that have NEW in the donor file; the rest have a known allele.</param>
-    public async Task NewAlleleShouldHaveNoPGroups(int atlasDonorId, Locus locus, IReadOnlyCollection<LocusPosition> newPositions)
+    /// <param name="newLocus">The locus that has NEW in the donor file; the other loci have known alleles only.</param>
+    /// <param name="newPositions">Positions of <paramref name="newLocus"/> that have NEW; the rest have a known allele.</param>
+    public async Task NewAlleleShouldHaveNoPGroups(int atlasDonorId, Locus newLocus, IReadOnlyCollection<LocusPosition> newPositions)
+    {
+        foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+        {
+            await DonorLocusShouldHaveExpectedPGroups(atlasDonorId, locus, locus == newLocus ? newPositions : []);
+        }
+    }
+
+    /// <param name="newPositions">Positions that have NEW at this locus: no P groups; the rest must have P groups.</param>
+    private async Task DonorLocusShouldHaveExpectedPGroups(int atlasDonorId, Locus locus, IReadOnlyCollection<LocusPosition> newPositions)
     {
         var positions = await _workflow.FetchMatchingHla(atlasDonorId, locus);
         positions.Should().NotBeNull("Donor {0} should have both positions at {1} in the matching database", atlasDonorId, locus);
@@ -264,9 +276,7 @@ internal class DonorImportTestSteps
 
             foreach (var position in new[] { LocusPosition.One, LocusPosition.Two })
             {
-                // Atlas stores LocusPosition.One as TypePosition 1
-                var typePosition = (int)position + 1;
-                var actual = positions!.SingleOrDefault(p => p.TypePosition == typePosition);
+                var actual = positions!.SingleOrDefault(p => p.Position == position);
                 actual.Should().NotBeNull("Donor {0} should have {1} {2} in the matching database", atlasDonorId, locus, position);
                 if (actual is null) continue;
 

@@ -150,7 +150,7 @@ internal class DiffModeHappyPathTests : DonorImportTestBase
 
     /// <summary>
     /// QA-2962: donors with a NEW allele, created through a Diff file without a data refresh, reach the active matching
-    /// database: NEW is stored as an HLA name with no P groups, the known allele at the same locus keeps its P groups.
+    /// database: NEW is stored as an HLA name with no P groups, every known allele of the donor keeps its P groups.
     /// </summary>
     [Test]
     [ManualTest("QA-2423")]
@@ -174,7 +174,7 @@ internal class DiffModeHappyPathTests : DonorImportTestBase
         var atlasIds = await steps.DonorStoreShouldHaveExpectedDonors(creations);
         await steps.DonorsShouldBeAvailableForSearch(creations);
 
-        // Matching tables: NEW has no P groups, so a search cannot match on it
+        // Matching tables: NEW has no P groups, so a search cannot match on it; every other allele has P groups
         foreach (var (donor, creation) in NewAlleleDonors.Zip(creations))
         {
             await steps.NewAlleleShouldHaveNoPGroups(atlasIds[creation.RecordId], donor.Locus, donor.NewPositions);
