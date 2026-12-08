@@ -1,4 +1,5 @@
 using Atlas.Auto.Tests.TestHelpers.SourceData;
+using Atlas.Common.Public.Models.GeneticData;
 using Atlas.Common.Public.Models.GeneticData.PhenotypeInfo.TransferModels;
 using Atlas.DonorImport.FileSchema.Models;
 using LochNessBuilder;
@@ -14,6 +15,12 @@ namespace Atlas.Auto.Tests.TestHelpers.Builders
         public static Builder<ImportedHla> SearchTestPhenotype => BuildFromPhenotype(HlaTypings.SearchTestPhenotype);
 
         public static Builder<ImportedHla> SearchNewPhenotype => BuildFromPhenotype(HlaTypings.SearchNewPhenotype);
+
+        /// <summary>
+        /// QA-2423 Test Data with a NEW allele at the given positions of one locus: see <see cref="HlaTypings.WithNewAllele"/>.
+        /// </summary>
+        public static Builder<ImportedHla> NewAllelePhenotype(Locus locus, IEnumerable<LocusPosition> newPositions) =>
+            BuildFromPhenotype(HlaTypings.WithNewAllele(locus, newPositions));
 
         public static Builder<ImportedHla> PrecomputeTestPhenotype => BuildFromPhenotype(HlaTypings.PrecomputeTestPhenotype);
 

@@ -1,0 +1,47 @@
+using Atlas.Auto.Tests.TestHelpers.Data;
+using Atlas.Auto.Tests.TestHelpers.Data.Entities;
+using Atlas.Common.Public.Models.GeneticData;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace Atlas.Auto.Tests.TestHelpers.Services;
+
+/// <summary>
+/// Reads donor HLA from the per-locus tables of the active matching database: MatchingHlaAt{Locus} (donor position →
+/// HLA name), HlaNames, HlaNamePGroupRelationAt{Locus} (HLA name → P groups). Atlas has these tables for A, B, C,
+/// DQB1 and DRB1 only: DPB1 is not used in matching.
+/// </summary>
+internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matchingFactory)
+{
+    private static readonly IReadOnlyDictionary<Locus, string> TableSuffixes = new Dictionary<Locus, string>
+    {
+        [Locus.A] = "A",
+        [Locus.B] = "B",
+        [Locus.C] = "C",
+        [Locus.Dqb1] = "DQB1",
+        [Locus.Drb1] = "DRB1",
+    };
+
+    /// <returns>The donor's positions at the locus; empty until donor management has written the donor.</returns>
+    public async Task<IReadOnlyCollection<MatchingHla>> GetMatchingHla(int atlasDonorId, Locus locus)
+    {
+        if (!TableSuffixes.TryGetValue(locus, out var suffix))
+        {
+            throw new ArgumentOutOfRangeException(nameof(locus), locus, "The matching database has no HLA tables for this locus");
+        }
+
+        // Table names come from the fixed list above, so only the donor id is a parameter
+        var sql = $"""
+            SELECT m.TypePosition, n.Name AS HlaName,
+                (SELECT COUNT(*) FROM HlaNamePGroupRelationAt{suffix} r WHERE r.HlaNameId = m.HlaNameId) AS PGroupCount
+            FROM MatchingHlaAt{suffix} m
+            JOIN HlaNames n ON n.Id = m.HlaNameId
+            WHERE m.DonorId = @donorId
+            """;
+
+        await using var ctx = matchingFactory.CreateDbContext();
+        return await ctx.Database
+            .SqlQueryRaw<MatchingHla>(sql, new SqlParameter("@donorId", atlasDonorId))
+            .ToListAsync();
+    }
+}

@@ -109,5 +109,29 @@ namespace Atlas.Auto.Tests.TestHelpers.SourceData
             "*02:01", "*03:01",
             "*07:01", "*1201")
             .ToPhenotypeInfoTransfer();
+
+        /// <summary>
+        /// How a donor file marks an allele that is not yet in the IMGT/HLA database.
+        /// </summary>
+        public const string NewAllele = "NEW";
+
+        /// <summary>
+        /// QA-2423 Test Data before a NEW allele is put in: valid at every locus, so every allele has P groups.
+        /// </summary>
+        private static readonly PhenotypeInfo<string> NewAlleleTestBase = new(
+            "*01:01:01:01", "*03:01:01",
+            "*07:02:01", "*08:01:01",
+            "*07:01", "*07:02",
+            "*01:VTX", "*04:VTY",
+            "*06:02", "*02:01",
+            "*15:01", "*03:01");
+
+        /// <summary>
+        /// QA-2423 Test Data: <see cref="NewAlleleTestBase"/> with <see cref="NewAllele"/> at the given positions of one locus.
+        /// </summary>
+        public static PhenotypeInfoTransfer<string> WithNewAllele(Locus locus, IEnumerable<LocusPosition> newPositions) =>
+            newPositions
+                .Aggregate(NewAlleleTestBase, (phenotype, position) => phenotype.SetPosition(locus, position, NewAllele))
+                .ToPhenotypeInfoTransfer();
     }
 }
