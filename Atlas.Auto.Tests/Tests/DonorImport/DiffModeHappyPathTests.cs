@@ -2,6 +2,7 @@ using Atlas.Auto.Tests.TestHelpers.Attributes;
 using Atlas.Auto.Tests.TestHelpers.Builders;
 using Atlas.Auto.Tests.TestHelpers.Extensions;
 using Atlas.Auto.Tests.TestHelpers.SourceData;
+using Atlas.Common.Public.Models.GeneticData;
 using Atlas.DonorImport.FileSchema.Models;
 
 namespace Atlas.Auto.Tests.Tests.DonorImport;
@@ -127,5 +128,56 @@ internal class DiffModeHappyPathTests : DonorImportTestBase
         await steps.SearchableDonorUpdatesShouldHaveBeenSent(upsertedIds, upsertUploadTime, isAvailableForSearch: true);
         await steps.MatchingAlgorithmDonorInfoShouldBe(upserts);
         await steps.DonorManagementLogsShouldHaveBeenUpdated(upsertedIds.Values, upsertUploadTime);
+    }
+
+    /// <summary>
+    /// One donor of QA-2423 Test Data: the locus with NEW and the positions it is at.
+    /// </summary>
+    private record NewAlleleDonor(Locus Locus, LocusPosition[] NewPositions);
+
+    /// <summary>
+    /// QA-2423 Test Data: NEW at one position or at both, at every locus that has matching tables.
+    /// DPB1 is not in the list: the matching database has no HLA tables for it.
+    /// </summary>
+    private static readonly NewAlleleDonor[] NewAlleleDonors =
+    [
+        new(Locus.A, [LocusPosition.One]),
+        new(Locus.B, [LocusPosition.One, LocusPosition.Two]),
+        new(Locus.C, [LocusPosition.One]),
+        new(Locus.Dqb1, [LocusPosition.Two]),
+        new(Locus.Drb1, [LocusPosition.One, LocusPosition.Two]),
+    ];
+
+    /// <summary>
+    /// QA-2962: donors with a NEW allele, created through a Diff file without a data refresh, reach the active matching
+    /// database: NEW is stored as an HLA name with no P groups, every known allele of the donor keeps its P groups.
+    /// </summary>
+    [Test]
+    [ManualTest("QA-2423")]
+    [AutoTest("QA-2962")]
+    public async Task DonorImport_DiffMode_NewAllele_HasNoPGroupsInMatching()
+    {
+        var steps = GetDonorImportTestSteps(nameof(DonorImport_DiffMode_NewAllele_HasNoPGroupsInMatching));
+
+        // One file with a donor per locus, each with NEW at that locus only
+        var creations = NewAlleleDonors
+            .Select(donor => DonorUpdateBuilder.Default
+                .WithHla(ImportedHlaBuilder.NewAllelePhenotype(donor.Locus, donor.NewPositions))
+                .WithChangeType(ImportDonorChangeType.Create)
+                .Build())
+            .ToList();
+
+        var request = await steps.ImportDiffDonorFile(creations);
+        await steps.DonorImportFileShouldHaveBeenProcessed(request, creations.Count);
+
+        // NEW is accepted as it is: the donor store and the matching Donors table keep it as in the file
+        var atlasIds = await steps.DonorStoreShouldHaveExpectedDonors(creations);
+        await steps.DonorsShouldBeAvailableForSearch(creations);
+
+        // Matching tables: NEW has no P groups, so a search cannot match on it; every other allele has P groups
+        foreach (var (donor, creation) in NewAlleleDonors.Zip(creations))
+        {
+            await steps.NewAlleleShouldHaveNoPGroups(atlasIds[creation.RecordId], donor.Locus, donor.NewPositions);
+        }
     }
 }

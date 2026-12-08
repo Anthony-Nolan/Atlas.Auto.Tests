@@ -4,6 +4,7 @@ using Atlas.Auto.Tests.TestHelpers.Extensions;
 using Atlas.Auto.Tests.TestHelpers.Services;
 using Atlas.Auto.Tests.TestHelpers.Settings;
 using Atlas.Client.Models.SupportMessages;
+using Atlas.Common.Public.Models.GeneticData;
 using Atlas.Common.Public.Models.GeneticData.PhenotypeInfo.TransferModels;
 using Atlas.DonorImport.FileSchema.Models;
 using DonorImportRequest = Atlas.Auto.Tests.TestHelpers.Data.DonorImportRequest;
@@ -20,6 +21,7 @@ internal class DonorImportWorkflow
     private readonly FunctionAppHelper _functionAppHelper;
     private readonly AzureResourceSettings _azureResource;
     private readonly IDonorStoreSqlHelper _donorSqlHelper;
+    private readonly MatchingHlaSqlHelper _matchingHlaSqlHelper;
     private readonly AppInsightsHelper _appInsightsHelper;
     private readonly BlobStorageHelper _blobHelper;
     private readonly PollyRetry _pollyRetry;
@@ -37,6 +39,7 @@ internal class DonorImportWorkflow
         _azureResource = provider.GetRequiredService<AzureResourceSettings>();
         _appInsightsHelper = provider.GetRequiredService<AppInsightsHelper>();
         _donorSqlHelper = provider.GetRequiredService<IDonorStoreSqlHelper>();
+        _matchingHlaSqlHelper = provider.GetRequiredService<MatchingHlaSqlHelper>();
         _blobHelper = provider.GetRequiredService<BlobStorageHelper>();
         _pollyRetry = provider.GetRequiredService<PollyRetry>();
         _retry = provider.GetRequiredService<RetrySettings>();
@@ -189,6 +192,19 @@ internal class DonorImportWorkflow
         return await CheckDonorsInMatchingWithCondition(
             codes, result => result.PresentCount == 0,
             $"Check donors [{codeList}] are NOT available for search");
+    }
+
+    /// <summary>
+    /// The donor's HLA at one locus in the matching database, once donor management has written both positions.
+    /// </summary>
+    /// <returns>Null if the donor still has fewer than two positions at the locus after all retries.</returns>
+    public async Task<IReadOnlyCollection<MatchingHla>?> FetchMatchingHla(int atlasDonorId, Locus locus)
+    {
+        return await _pollyRetry.ExecuteWithRetry(async () =>
+        {
+            var positions = await _matchingHlaSqlHelper.GetMatchingHla(atlasDonorId, locus);
+            return positions.Count >= 2 ? positions : null;
+        }, _retry.CheckDonorsInMatching, $"Fetch matching HLA at {locus} for donor {atlasDonorId}");
     }
 
     public async Task<DonorCheckResult<MatchingAlgorithmDonor>?> CheckDonorInfoInMatchingAlgorithmIsAsExpected(IEnumerable<DonorUpdate> donorUpdates)
