@@ -217,4 +217,61 @@ internal class DiffModeExceptionPathTests : DonorImportTestBase
         await steps.DonorManagementLogsShouldHaveBeenUpdated(atlasIds.Values, uploadTime);
         await steps.DonorsShouldNotExist([invalidDonor.RecordId]);
     }
+
+    public enum FileStructure
+    {
+        DonorsBeforeUpdateMode,
+        UnknownProperty
+    }
+
+    private static IEnumerable<TestCaseData> InvalidFileStructures()
+    {
+        yield return new TestCaseData(
+                FileStructure.DonorsBeforeUpdateMode,
+                "Update Mode must be provided before donor list in donor import JSON file.")
+            .SetArgDisplayNames(nameof(FileStructure.DonorsBeforeUpdateMode))
+            .SetProperty(AutoTestAttribute.PropertyName, "QA-2960");
+        yield return new TestCaseData(
+                FileStructure.UnknownProperty,
+                "Unrecognised property: mode encountered in donor import file.")
+            .SetArgDisplayNames(nameof(FileStructure.UnknownProperty))
+            .SetProperty(AutoTestAttribute.PropertyName, "QA-2961");
+    }
+
+    /// <summary>
+    /// QA-2960 (donor list before update mode), QA-2961 (unknown property): a file with a valid donor
+    /// but a broken structure fails as a whole: Atlas raises an alert and imports no donor.
+    /// </summary>
+    [TestCaseSource(nameof(InvalidFileStructures))]
+    [ManualTest("QA-2826")]
+    public async Task DonorImport_DiffMode_InvalidFileStructure_RaisesAlert(FileStructure structure, string expectedAlertSummary)
+    {
+        var steps = GetDonorImportTestSteps(nameof(DonorImport_DiffMode_InvalidFileStructure_RaisesAlert));
+
+        // The donor is valid, so only the file structure can fail the import
+        var donor = DonorUpdateBuilder.Default
+            .WithExpandedHlaPhenotype()
+            .WithChangeType(ImportDonorChangeType.Create)
+            .Build();
+        var request = await steps.ImportDonorFile(BuildFileContents(structure, donor));
+
+        await steps.DonorImportFileShouldHaveFailed(request, expectedAlertSummary);
+        // The alert has no file name, so it is found by summary and time only: the same test running at the same
+        // time on this environment (pipeline and local run) could pass on the other run's alert
+        await steps.FileParsingAlertShouldHaveBeenRaised(request, expectedAlertSummary);
+        // Atlas has finished with the file, so the donor is not just late
+        await steps.DonorsShouldNotBeStored([donor.RecordId]);
+    }
+
+    /// <summary>
+    /// Atlas reads the file property by property and needs "updateMode" before "donors".
+    /// Anonymous objects keep the property order when they are uploaded.
+    /// </summary>
+    private static object BuildFileContents(FileStructure structure, DonorUpdate donor) => structure switch
+    {
+        FileStructure.DonorsBeforeUpdateMode => new { donors = new[] { donor }, updateMode = UpdateMode.Differential },
+        // "mode" instead of "updateMode": Atlas does not know this property
+        FileStructure.UnknownProperty => new { mode = UpdateMode.Differential, donors = new[] { donor } },
+        _ => throw new ArgumentOutOfRangeException(nameof(structure), structure, null)
+    };
 }

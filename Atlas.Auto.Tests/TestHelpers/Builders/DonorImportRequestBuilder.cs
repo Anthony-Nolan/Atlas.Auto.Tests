@@ -20,6 +20,12 @@ internal static class DonorImportRequestBuilder
         IEnumerable<DonorUpdate> donorUpdates)
         => builder.WithContents(UpdateMode.Full, donorUpdates);
 
+    /// <param name="fileContents">Any object; see <see cref="DonorImportRequest.FileContents"/>.</param>
+    public static Builder<DonorImportRequest> WithFileContents(
+        this Builder<DonorImportRequest> builder,
+        object fileContents)
+        => builder.WithFactory(m => m.FileContents, () => fileContents);
+
     private static Builder<DonorImportRequest> WithContents(
         this Builder<DonorImportRequest> builder,
         UpdateMode mode,

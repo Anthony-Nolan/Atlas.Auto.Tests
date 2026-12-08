@@ -89,6 +89,7 @@ internal static class ServiceConfiguration
         services.AddSingleton(sbSettings);
         services.AddSingleton(new ServiceBusClient(sbSettings.ConnectionString));
         services.AddSingleton<SearchTrackingEventReader>();
+        services.AddSingleton<MatchPredictionSubscriptionReader>();
 
         services.AddSingleton(blobSettings);
         services.AddSingleton(new BlobServiceClient(blobSettings.ConnectionString));

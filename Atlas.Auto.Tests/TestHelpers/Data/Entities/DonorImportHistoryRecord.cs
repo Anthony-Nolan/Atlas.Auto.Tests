@@ -7,6 +7,7 @@ public class DonorImportHistoryRecord
 {
     public const string StartedState = "Started";
     public const string CompletedState = "Completed";
+    public const string FailedPermanentState = "FailedPermanent";
 
     public int Id { get; set; }
 

@@ -209,6 +209,18 @@ internal class DonorImportWorkflow
             $"file failure alert for '{fileName}'");
     }
 
+    /// <summary>
+    /// The alert for a file Atlas cannot parse has no file name (its description is a stack trace),
+    /// so look for the summary among alerts sent after the upload.
+    /// </summary>
+    public async Task<Alert?> FetchAlert(string summary, DateTimeOffset sentSince)
+    {
+        return await _alertFetcher.FetchNotification(
+            m => m.Summary == summary,
+            $"alert '{summary}' sent since {sentSince:O}",
+            sentSince);
+    }
+
     public async Task<Alert?> FetchHlaExpansionFailureAlert()
     {
         return await _alertFetcher.FetchNotification(

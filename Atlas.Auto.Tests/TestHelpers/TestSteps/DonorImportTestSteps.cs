@@ -3,6 +3,7 @@ using Atlas.Auto.Tests.TestHelpers.Builders;
 using Atlas.Auto.Tests.TestHelpers.Data.Entities;
 using Atlas.Auto.Tests.TestHelpers.Extensions;
 using Atlas.Auto.Tests.TestHelpers.Workflows;
+using Atlas.Client.Models.SupportMessages;
 using Atlas.DonorImport.FileSchema.Models;
 using DonorImportRequest = Atlas.Auto.Tests.TestHelpers.Data.DonorImportRequest;
 using FluentAssertions;
@@ -13,6 +14,10 @@ namespace Atlas.Auto.Tests.TestHelpers.TestSteps;
 
 internal class DonorImportTestSteps
 {
+    // Names of Atlas code that sends alerts about a donor import file: DonorFileImporter.ImportDonorFile, DonorImportFileParser
+    private const string DonorImportOriginator = "ImportDonorFile";
+    private const string DonorFileParser = "DonorImportFileParser";
+
     private readonly DonorImportWorkflow _workflow;
     public ILogger Logger { get; }
 
@@ -33,6 +38,15 @@ internal class DonorImportTestSteps
     public async Task<DonorImportRequest> ImportFullDonorFile(IEnumerable<DonorUpdate> updates)
     {
         var request = DonorImportRequestBuilder.New.WithFullModeFile(updates).Build();
+        await _workflow.ImportDonorFile(request);
+        Logger.LogInformation("Sent donor import file {FileName}", request.FileName);
+        return request;
+    }
+
+    /// <param name="fileContents">See <see cref="DonorImportRequest.FileContents"/>.</param>
+    public async Task<DonorImportRequest> ImportDonorFile(object fileContents)
+    {
+        var request = DonorImportRequestBuilder.New.WithFileContents(fileContents).Build();
         await _workflow.ImportDonorFile(request);
         Logger.LogInformation("Sent donor import file {FileName}", request.FileName);
         return request;
@@ -86,6 +100,47 @@ internal class DonorImportTestSteps
         return uploadEvent.EventTime;
     }
 
+    /// <summary>
+    /// The whole file failed and will not be retried: failed import result message and import history.
+    /// </summary>
+    public async Task DonorImportFileShouldHaveFailed(DonorImportRequest request, string expectedReason)
+    {
+        var fileName = request.FileName;
+        var result = await FetchDonorImportResultMessage(fileName);
+        result.ImportShouldHaveFailed();
+        (result.FailedImportInfo?.FileFailureDescription).Should().Be(expectedReason,
+            "Failure description in the import result for file {0}", fileName);
+
+        var history = await _workflow.FetchFinishedDonorImportHistory(fileName);
+        history.Should().NotBeNull("Donor import history should have been finished for file {0}", fileName);
+        using (new AssertionScope())
+        {
+            history!.FileState.Should().Be(DonorImportHistoryRecord.FailedPermanentState,
+                "Import history state for file {0}", fileName);
+            history.FailureCount.Should().Be(1, "Import history failure count for file {0}", fileName);
+            history.ImportedDonorsCount.Should().Be(0, "Import history imported donor count for file {0}", fileName);
+        }
+    }
+
+    /// <summary>
+    /// Alert Atlas raises when it cannot parse a donor import file.
+    /// </summary>
+    public async Task FileParsingAlertShouldHaveBeenRaised(DonorImportRequest request, string expectedSummary)
+    {
+        var alert = await _workflow.FetchAlert(expectedSummary, request.UploadedAt);
+        alert.Should().NotBeNull(
+            "Alert '{0}' should have been raised for file {1}", expectedSummary, request.FileName);
+
+        using (new AssertionScope())
+        {
+            alert!.Priority.Should().Be(Priority.Medium, "Alert priority");
+            // Atlas sends the method name of the donor import as the originator
+            alert.Originator.Should().Be(DonorImportOriginator, "Alert originator");
+            // Atlas sends the stack trace of the parsing error as the description
+            alert.Description.Should().Contain(DonorFileParser, "Alert description should be the parser stack trace");
+        }
+    }
+
     public async Task UntrackedDonorDeletionShouldHaveBeenNotified(string externalDonorCode, DateTimeOffset sentSince)
     {
         var notification = await _workflow.FetchUntrackedDonorDeletionNotification(externalDonorCode, sentSince);
@@ -97,7 +152,11 @@ internal class DonorImportTestSteps
             "Notification should list only untracked donor {0}", externalDonorCode);
     }
 
-    public async Task DonorImportShouldHaveFailed(string fileName)
+    /// <summary>
+    /// Only the import result message says the import failed. To check its reason and the import history too, use
+    /// <see cref="DonorImportFileShouldHaveFailed"/>.
+    /// </summary>
+    public async Task ImportResultShouldBeFailed(string fileName)
     {
         var result = await FetchDonorImportResultMessage(fileName);
         result.ImportShouldHaveFailed();
