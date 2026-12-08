@@ -152,7 +152,11 @@ internal class DonorImportTestSteps
             "Notification should list only untracked donor {0}", externalDonorCode);
     }
 
-    public async Task DonorImportShouldHaveFailed(string fileName)
+    /// <summary>
+    /// Only the import result message says the import failed. To check its reason and the import history too, use
+    /// <see cref="DonorImportFileShouldHaveFailed"/>.
+    /// </summary>
+    public async Task ImportResultShouldBeFailed(string fileName)
     {
         var result = await FetchDonorImportResultMessage(fileName);
         result.ImportShouldHaveFailed();

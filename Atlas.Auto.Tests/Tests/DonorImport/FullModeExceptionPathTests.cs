@@ -32,7 +32,7 @@ internal class FullModeExceptionPathTests : DonorImportTestBase
             .Build(donorCount);
 
         var request = await steps.ImportFullDonorFile(updates);
-        await steps.DonorImportShouldHaveFailed(request.FileName);
+        await steps.ImportResultShouldBeFailed(request.FileName);
         await steps.FullModeImportAlertShouldHaveBeenRaised(request.FileName);
         await steps.CheckDonorStoreCount(updates.GetExternalDonorCodes(), 0);
     }

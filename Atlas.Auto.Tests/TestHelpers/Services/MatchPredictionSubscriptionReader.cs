@@ -53,7 +53,7 @@ internal class MatchPredictionSubscriptionReader(ServiceBusClient serviceBusClie
         }
         catch (JsonException)
         {
-            // A dead-letter queue may hold a body nobody could read: it is not a notification of this search
+            // The subscription or its dead-letter queue may hold a body that is not a notification: not this search's
             return null;
         }
     }

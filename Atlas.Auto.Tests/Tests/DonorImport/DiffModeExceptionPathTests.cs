@@ -256,6 +256,8 @@ internal class DiffModeExceptionPathTests : DonorImportTestBase
         var request = await steps.ImportDonorFile(BuildFileContents(structure, donor));
 
         await steps.DonorImportFileShouldHaveFailed(request, expectedAlertSummary);
+        // The alert has no file name, so it is found by summary and time only: the same test running at the same
+        // time on this environment (pipeline and local run) could pass on the other run's alert
         await steps.FileParsingAlertShouldHaveBeenRaised(request, expectedAlertSummary);
         // Atlas has finished with the file, so the donor is not just late
         await steps.DonorsShouldNotBeStored([donor.RecordId]);
