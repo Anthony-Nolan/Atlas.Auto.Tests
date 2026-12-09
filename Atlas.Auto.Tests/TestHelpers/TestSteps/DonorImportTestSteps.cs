@@ -271,7 +271,8 @@ internal class DonorImportTestSteps
     /// </summary>
     /// <returns>
     /// Real donors, not test donors, each once: a donor with NEW at two loci can be found for both. Loci the environment
-    /// has no such donor for are logged as a warning and left out.
+    /// has no such donor for are logged as a warning and left out: their P groups of NEW are checked by
+    /// <see cref="NewAlleleNameShouldHaveNoPGroupsAtAnyLocus"/>.
     /// </returns>
     public async Task<IReadOnlyCollection<MatchingAlgorithmDonor>> FindDonorsLoadedByDataRefreshWithNewAllele()
     {
@@ -295,6 +296,25 @@ internal class DonorImportTestSteps
         Logger.LogInformation("Checking {DonorCount} donor(s) for NEW at {Loci}",
             distinctDonors.Count, string.Join(", ", donors.Keys));
         return distinctDonors;
+    }
+
+    /// <summary>
+    /// NEW is one HLA name for all loci, and its P groups do not depend on the donor: checked directly at every matching
+    /// locus, so a locus with no donor with NEW in the environment is still checked.
+    /// </summary>
+    public async Task NewAlleleNameShouldHaveNoPGroupsAtAnyLocus()
+    {
+        var newAlleleNameId = await _workflow.GetNewAlleleNameId();
+        newAlleleNameId.Should().NotBeNull("The matching database should have the HLA name {0}: donors with it were found", HlaTypings.NewAllele);
+
+        using (new AssertionScope())
+        {
+            foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+            {
+                var pGroupCount = await _workflow.CountPGroups(newAlleleNameId!.Value, locus);
+                pGroupCount.Should().Be(0, "{0} should have no P groups at {1}", HlaTypings.NewAllele, locus);
+            }
+        }
     }
 
     /// <summary>
@@ -337,10 +357,17 @@ internal class DonorImportTestSteps
     }
 
     /// <param name="positions">The donor's matching rows at the locus.</param>
-    /// <param name="newPositions">Positions that have NEW at this locus: no P groups; the rest must have P groups.</param>
+    /// <param name="newPositions">
+    /// Positions that have NEW at this locus: no P groups. The rest must have P groups, unless both positions are
+    /// null-expressing alleles (see <see cref="HlaTypings.NullExpressingNameDivider"/>): such a pair has none.
+    /// </param>
     private static void MatchingHlaShouldHaveExpectedPGroups(
         int atlasDonorId, Locus locus, IReadOnlyCollection<MatchingHla> positions, IReadOnlyCollection<LocusPosition> newPositions)
     {
+        // Atlas gives a null-expressing allele the P groups of both positions, so a pair of them has none
+        var isNullExpressingPair = positions.Count == 2
+                                   && positions.All(p => p.HlaName.Contains(HlaTypings.NullExpressingNameDivider));
+
         using (new AssertionScope())
         {
             positions.Should().HaveCount(2, "Donor {0} should have one row per position at {1}", atlasDonorId, locus);
@@ -358,10 +385,18 @@ internal class DonorImportTestSteps
                 }
                 else
                 {
-                    // The known allele has P groups, so a missing relation for NEW is not a missing relation for all
                     actual.HlaName.Should().NotBe(HlaTypings.NewAllele, "Donor {0} {1} {2} HLA name", atlasDonorId, locus, position);
-                    actual.PGroupCount.Should().BePositive("Donor {0} {1} {2} ({3}) should have P groups",
-                        atlasDonorId, locus, position, actual.HlaName);
+                    if (isNullExpressingPair)
+                    {
+                        actual.PGroupCount.Should().Be(0, "Donor {0} {1} has a pair of null-expressing alleles ({2}), which has no P groups",
+                            atlasDonorId, locus, actual.HlaName);
+                    }
+                    else
+                    {
+                        // The known allele has P groups, so a missing relation for NEW is not a missing relation for all
+                        actual.PGroupCount.Should().BePositive("Donor {0} {1} {2} ({3}) should have P groups",
+                            atlasDonorId, locus, position, actual.HlaName);
+                    }
                 }
             }
         }

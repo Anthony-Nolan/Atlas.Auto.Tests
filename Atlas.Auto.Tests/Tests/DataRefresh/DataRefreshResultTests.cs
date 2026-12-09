@@ -18,7 +18,8 @@ internal class DataRefreshResultTests : TestBase
 
     /// <summary>
     /// QA-2963: donors with a NEW allele that the last data refresh loaded keep NEW in the matching database as an HLA
-    /// name with no P groups, while every known allele of the donor has P groups.
+    /// name with no P groups at any matching locus, while every known allele of the donor has P groups (a pair of
+    /// null-expressing alleles has none, as Atlas intends).
     /// </summary>
     [Test]
     [ManualTest("QA-2423")]
@@ -31,11 +32,15 @@ internal class DataRefreshResultTests : TestBase
         var donors = await steps.FindDonorsLoadedByDataRefreshWithNewAllele();
         if (donors.Count == 0)
         {
-            Assert.Inconclusive("No donor loaded by the last data refresh has NEW at any matching locus: " +
+            // Ignore, not Inconclusive: the rerun of failed jobs runs Inconclusive tests again, and this is environment data
+            Assert.Ignore("No donor loaded by the last data refresh has NEW at any matching locus: " +
                 "environment data, not an Atlas bug");
         }
 
-        // Matching tables: NEW has no P groups, every known allele has P groups
+        // NEW has no P groups at every matching locus, also where no donor with NEW was found
+        await steps.NewAlleleNameShouldHaveNoPGroupsAtAnyLocus();
+
+        // Each donor: NEW is stored as it is, every known allele has P groups
         foreach (var donor in donors)
         {
             await steps.NewAllelesShouldHaveNoPGroups(donor);

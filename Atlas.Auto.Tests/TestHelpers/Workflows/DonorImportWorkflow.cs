@@ -215,6 +215,18 @@ internal class DonorImportWorkflow
         return await _matchingHlaSqlHelper.GetMatchingHla(atlasDonorId, locus);
     }
 
+    /// <inheritdoc cref="MatchingHlaSqlHelper.GetNewAlleleNameId"/>
+    public async Task<int?> GetNewAlleleNameId()
+    {
+        return await _matchingHlaSqlHelper.GetNewAlleleNameId();
+    }
+
+    /// <inheritdoc cref="MatchingHlaSqlHelper.CountPGroups"/>
+    public async Task<int> CountPGroups(int hlaNameId, Locus locus)
+    {
+        return await _matchingHlaSqlHelper.CountPGroups(hlaNameId, locus);
+    }
+
     /// <inheritdoc cref="MatchingHlaSqlHelper.FindDonorLoadedByDataRefreshWithNewAllele"/>
     public async Task<MatchingAlgorithmDonor?> FindDonorLoadedByDataRefreshWithNewAllele(Locus locus)
     {

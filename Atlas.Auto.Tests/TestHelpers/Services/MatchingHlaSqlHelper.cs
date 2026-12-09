@@ -46,6 +46,23 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
             .ToListAsync();
     }
 
+    /// <returns>Id of NEW in HlaNames, one name for all loci; null if no donor of the database has NEW.</returns>
+    public async Task<int?> GetNewAlleleNameId()
+    {
+        await using var ctx = matchingFactory.CreateDbContext();
+        return await ctx.HlaNames
+            .Where(n => n.Name == HlaTypings.NewAllele)
+            .Select(n => (int?)n.Id)
+            .SingleOrDefaultAsync();
+    }
+
+    /// <returns>How many P groups the HLA name has at the locus: HlaNamePGroupRelationAt{Locus} rows of the name.</returns>
+    public async Task<int> CountPGroups(int hlaNameId, Locus locus)
+    {
+        await using var ctx = matchingFactory.CreateDbContext();
+        return await ctx.HlaNamePGroupRelationsAt(locus).CountAsync(r => r.HlaNameId == hlaNameId);
+    }
+
     /// <summary>
     /// A donor the last data refresh loaded into the active matching database, with NEW at the locus: NEW at both
     /// positions if there is one (see <see cref="SequenceNumberWrittenByDataRefresh"/>).
