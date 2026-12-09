@@ -259,7 +259,7 @@ internal class DonorImportTestSteps
     /// <param name="newPositions">Positions of <paramref name="newLocus"/> that have NEW; the rest have a known allele.</param>
     public async Task NewAlleleShouldHaveNoPGroups(int atlasDonorId, Locus newLocus, IReadOnlyCollection<LocusPosition> newPositions)
     {
-        foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+        foreach (var locus in MatchingHlaReader.MatchingLoci)
         {
             await DonorLocusShouldHaveExpectedPGroups(atlasDonorId, locus, locus == newLocus ? newPositions : []);
         }
@@ -267,7 +267,7 @@ internal class DonorImportTestSteps
 
     /// <summary>
     /// For each matching locus, a donor the last data refresh loaded with NEW at that locus (see
-    /// <see cref="MatchingHlaSqlHelper.FindDonorLoadedByDataRefreshWithNewAllele"/>).
+    /// <see cref="MatchingHlaReader.FindDonorLoadedByDataRefreshWithNewAllele"/>).
     /// </summary>
     /// <returns>
     /// Real donors, not test donors, each once: a donor with NEW at two loci can be found for both. Loci the environment
@@ -277,14 +277,14 @@ internal class DonorImportTestSteps
     public async Task<IReadOnlyCollection<MatchingAlgorithmDonor>> FindDonorsLoadedByDataRefreshWithNewAllele()
     {
         var donors = new Dictionary<Locus, MatchingAlgorithmDonor>();
-        foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+        foreach (var locus in MatchingHlaReader.MatchingLoci)
         {
             var donor = await _workflow.FindDonorLoadedByDataRefreshWithNewAllele(locus);
             if (donor is null)
             {
                 Logger.LogWarning("No donor loaded by the last data refresh has NEW at {Locus}: environment data, " +
-                    "donor matching rows at {Locus} are not checked (NEW P groups are still counted at every locus)",
-                    locus, locus);
+                    "donor matching rows there are not checked (NEW P groups are still counted at every locus)",
+                    locus);
                 continue;
             }
 
@@ -300,6 +300,19 @@ internal class DonorImportTestSteps
     }
 
     /// <summary>
+    /// Called when no donor loaded by the last data refresh with NEW was found. After a refresh the matching database
+    /// has only the HLA names its donors have, so no NEW name means no donor with NEW: environment data. NEW there
+    /// means such donors exist, but none is marked as loaded by the refresh: Atlas changed, not the environment.
+    /// </summary>
+    public async Task NewAlleleNameShouldBeAbsent()
+    {
+        var newAlleleNameId = await _workflow.GetNewAlleleNameId();
+        newAlleleNameId.Should().BeNull("The matching database has {0}, but no searchable donor with it has " +
+            "DonorManagementLogs.SequenceNumberOfLastUpdate = -1: Atlas may no longer write -1 on data refresh (see ATLAS-972), " +
+            "or donor management has updated every such donor", HlaTypings.NewAllele);
+    }
+
+    /// <summary>
     /// NEW is one HLA name for all loci, and its P groups do not depend on the donor: checked directly at every matching
     /// locus, so a locus with no donor with NEW in the environment is still checked.
     /// </summary>
@@ -310,7 +323,7 @@ internal class DonorImportTestSteps
 
         using (new AssertionScope())
         {
-            foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+            foreach (var locus in MatchingHlaReader.MatchingLoci)
             {
                 var pGroupCount = await _workflow.CountPGroups(newAlleleNameId!.Value, locus);
                 pGroupCount.Should().Be(0, "{0} should have no P groups at {1}", HlaTypings.NewAllele, locus);
@@ -319,14 +332,14 @@ internal class DonorImportTestSteps
     }
 
     /// <summary>
-    /// <see cref="NewAlleleShouldHaveNoPGroups"/> for a donor already in the matching database: the positions with NEW
-    /// are taken from its typing in the Donors table, at every matching locus. The rows are read once, without waiting:
-    /// data refresh wrote them before the database became active.
+    /// <see cref="NewAlleleShouldHaveNoPGroups(int, Locus, IReadOnlyCollection{LocusPosition})"/> for a donor already
+    /// in the matching database: the positions with NEW are taken from its typing in the Donors table, at every matching
+    /// locus. The rows are read once, without waiting: data refresh wrote them before the database became active.
     /// </summary>
-    public async Task NewAllelesShouldHaveNoPGroups(MatchingAlgorithmDonor donor)
+    public async Task NewAlleleShouldHaveNoPGroups(MatchingAlgorithmDonor donor)
     {
         var hla = donor.GetHla().ToPhenotypeInfo();
-        foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+        foreach (var locus in MatchingHlaReader.MatchingLoci)
         {
             var positions = await _workflow.ReadMatchingHla(donor.DonorId, locus);
 

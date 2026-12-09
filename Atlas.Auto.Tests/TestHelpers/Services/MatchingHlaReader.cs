@@ -11,7 +11,7 @@ namespace Atlas.Auto.Tests.TestHelpers.Services;
 /// HLA name), HlaNames, HlaNamePGroupRelationAt{Locus} (HLA name → P groups). Atlas has these tables for A, B, C,
 /// DQB1 and DRB1 only: DPB1 is not used in matching.
 /// </summary>
-internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matchingFactory)
+internal class MatchingHlaReader(IDbContextFactory<AtlasMatchingContext> matchingFactory)
 {
     /// <summary>
     /// Data refresh writes this as DonorManagementLogs.SequenceNumberOfLastUpdate; donor management writes the Service
@@ -19,8 +19,8 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
     /// </summary>
     /// <remarks>
     /// Set in Atlas DonorImporter (data refresh), next to "TODO: ATLAS-972: Confirm this is unused and remove".
-    /// If Atlas removes it, <see cref="FindDonorLoadedByDataRefreshWithNewAllele"/> finds no donor and the test is
-    /// ignored: look here first.
+    /// If Atlas removes it, <see cref="FindDonorLoadedByDataRefreshWithNewAllele"/> finds no donor while the database
+    /// still has NEW, and the test fails pointing to ATLAS-972.
     /// </remarks>
     private const long SequenceNumberWrittenByDataRefresh = -1;
 
@@ -75,7 +75,7 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
             .Where(n => n.Name == HlaTypings.NewAllele)
             .Select(n => n.Id);
 
-        // Starts from the MatchingHlaAt rows with NEW (index on HlaNameId), so it does not scan Donors (44 million rows on DEV)
+        // Starts from the MatchingHlaAt rows with NEW (index on HlaNameId), so it does not scan Donors (tens of millions of rows)
         var donorsWithNew = ctx.MatchingHlaAt(locus)
             .Where(m => newAlleleNameIds.Contains(m.HlaNameId))
             .GroupBy(m => m.DonorId)

@@ -30,7 +30,7 @@ extends:
       extraTestArguments: '--logger "console;verbosity=normal"'
 
     - name: donorImport
-      displayName: "Donor Import"
+      displayName: "Donor Import & Data Refresh"
       categories:
         DonorImport:
         - DonorImport_DiffModeHappyPathTests
