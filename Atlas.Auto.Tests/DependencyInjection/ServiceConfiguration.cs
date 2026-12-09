@@ -85,7 +85,7 @@ internal static class ServiceConfiguration
 
         services.AddSingleton<IDonorStoreSqlHelper, DonorStoreSqlHelper>();
         services.AddSingleton<SearchTrackingSqlHelper>();
-        services.AddSingleton<MatchingHlaSqlHelper>();
+        services.AddSingleton<MatchingHlaReader>();
 
         services.AddSingleton(sbSettings);
         services.AddSingleton(new ServiceBusClient(sbSettings.ConnectionString));

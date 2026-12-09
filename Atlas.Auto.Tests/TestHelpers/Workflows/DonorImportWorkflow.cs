@@ -21,7 +21,7 @@ internal class DonorImportWorkflow
     private readonly FunctionAppHelper _functionAppHelper;
     private readonly AzureResourceSettings _azureResource;
     private readonly IDonorStoreSqlHelper _donorSqlHelper;
-    private readonly MatchingHlaSqlHelper _matchingHlaSqlHelper;
+    private readonly MatchingHlaReader _matchingHlaReader;
     private readonly AppInsightsHelper _appInsightsHelper;
     private readonly BlobStorageHelper _blobHelper;
     private readonly PollyRetry _pollyRetry;
@@ -39,7 +39,7 @@ internal class DonorImportWorkflow
         _azureResource = provider.GetRequiredService<AzureResourceSettings>();
         _appInsightsHelper = provider.GetRequiredService<AppInsightsHelper>();
         _donorSqlHelper = provider.GetRequiredService<IDonorStoreSqlHelper>();
-        _matchingHlaSqlHelper = provider.GetRequiredService<MatchingHlaSqlHelper>();
+        _matchingHlaReader = provider.GetRequiredService<MatchingHlaReader>();
         _blobHelper = provider.GetRequiredService<BlobStorageHelper>();
         _pollyRetry = provider.GetRequiredService<PollyRetry>();
         _retry = provider.GetRequiredService<RetrySettings>();
@@ -202,9 +202,41 @@ internal class DonorImportWorkflow
     {
         return await _pollyRetry.ExecuteWithRetry(async () =>
         {
-            var positions = await _matchingHlaSqlHelper.GetMatchingHla(atlasDonorId, locus);
+            var positions = await _matchingHlaReader.GetMatchingHla(atlasDonorId, locus);
             return positions.Count >= 2 ? positions : null;
         }, _retry.CheckDonorsInMatching, $"Fetch matching HLA at {locus} for donor {atlasDonorId}");
+    }
+
+    /// <summary>
+    /// The donor's HLA at one locus in the matching database, read once: for donors whose rows are already written.
+    /// </summary>
+    public async Task<IReadOnlyCollection<MatchingHla>> ReadMatchingHla(int atlasDonorId, Locus locus)
+    {
+        return await _matchingHlaReader.GetMatchingHla(atlasDonorId, locus);
+    }
+
+    /// <inheritdoc cref="MatchingHlaReader.GetNewAlleleNameId"/>
+    public async Task<int?> GetNewAlleleNameId()
+    {
+        return await _matchingHlaReader.GetNewAlleleNameId();
+    }
+
+    /// <inheritdoc cref="MatchingHlaReader.CountPGroups"/>
+    public async Task<int> CountPGroups(int hlaNameId, Locus locus)
+    {
+        return await _matchingHlaReader.CountPGroups(hlaNameId, locus);
+    }
+
+    /// <inheritdoc cref="MatchingHlaReader.AnyDonorLoadedByDataRefresh"/>
+    public async Task<bool> AnyDonorLoadedByDataRefresh()
+    {
+        return await _matchingHlaReader.AnyDonorLoadedByDataRefresh();
+    }
+
+    /// <inheritdoc cref="MatchingHlaReader.FindDonorLoadedByDataRefreshWithNewAllele"/>
+    public async Task<MatchingAlgorithmDonor?> FindDonorLoadedByDataRefreshWithNewAllele(Locus locus)
+    {
+        return await _matchingHlaReader.FindDonorLoadedByDataRefreshWithNewAllele(locus);
     }
 
     public async Task<DonorCheckResult<MatchingAlgorithmDonor>?> CheckDonorInfoInMatchingAlgorithmIsAsExpected(IEnumerable<DonorUpdate> donorUpdates)

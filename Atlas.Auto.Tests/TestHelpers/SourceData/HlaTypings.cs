@@ -116,6 +116,12 @@ namespace Atlas.Auto.Tests.TestHelpers.SourceData
         public const string NewAllele = "NEW";
 
         /// <summary>
+        /// How the matching database names a null-expressing allele: "&lt;null allele&gt;[NULL-AS]&lt;allele at the other
+        /// position&gt;", with the P groups of both. Atlas NullAlleleHandling.CombineAlleleNames.
+        /// </summary>
+        public const string NullExpressingNameDivider = "[NULL-AS]";
+
+        /// <summary>
         /// QA-2423 Test Data before a NEW allele is put in: valid at every locus, so every allele at a matching locus
         /// (all but DPB1) has P groups.
         /// </summary>

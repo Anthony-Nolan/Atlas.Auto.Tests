@@ -7,6 +7,7 @@ using Atlas.Auto.Tests.TestHelpers.SourceData;
 using Atlas.Auto.Tests.TestHelpers.Workflows;
 using Atlas.Client.Models.SupportMessages;
 using Atlas.Common.Public.Models.GeneticData;
+using Atlas.Common.Public.Models.GeneticData.PhenotypeInfo.TransferModels;
 using Atlas.DonorImport.FileSchema.Models;
 using DonorImportRequest = Atlas.Auto.Tests.TestHelpers.Data.DonorImportRequest;
 using FluentAssertions;
@@ -258,25 +259,135 @@ internal class DonorImportTestSteps
     /// <param name="newPositions">Positions of <paramref name="newLocus"/> that have NEW; the rest have a known allele.</param>
     public async Task NewAlleleShouldHaveNoPGroups(int atlasDonorId, Locus newLocus, IReadOnlyCollection<LocusPosition> newPositions)
     {
-        foreach (var locus in MatchingHlaSqlHelper.MatchingLoci)
+        foreach (var locus in MatchingHlaReader.MatchingLoci)
         {
             await DonorLocusShouldHaveExpectedPGroups(atlasDonorId, locus, locus == newLocus ? newPositions : []);
         }
     }
 
+    /// <summary>
+    /// For each matching locus, a donor the last data refresh loaded with NEW at that locus (see
+    /// <see cref="MatchingHlaReader.FindDonorLoadedByDataRefreshWithNewAllele"/>).
+    /// </summary>
+    /// <returns>
+    /// Real donors, not test donors, each once: a donor with NEW at two loci can be found for both. Loci the environment
+    /// has no such donor for are logged as a warning and left out: their P groups of NEW are checked by
+    /// <see cref="NewAlleleNameShouldHaveNoPGroupsAtAnyLocus"/>.
+    /// </returns>
+    public async Task<IReadOnlyCollection<MatchingAlgorithmDonor>> FindDonorsLoadedByDataRefreshWithNewAllele()
+    {
+        var donors = new Dictionary<Locus, MatchingAlgorithmDonor>();
+        foreach (var locus in MatchingHlaReader.MatchingLoci)
+        {
+            var donor = await _workflow.FindDonorLoadedByDataRefreshWithNewAllele(locus);
+            if (donor is null)
+            {
+                Logger.LogWarning("No donor loaded by the last data refresh has NEW at {Locus}: environment data, " +
+                    "donor matching rows there are not checked (NEW P groups are still counted at every locus)",
+                    locus);
+                continue;
+            }
+
+            Logger.LogInformation("Donor {DonorId} ({ExternalDonorCode}) loaded by the last data refresh has NEW at {Locus}",
+                donor.DonorId, donor.ExternalDonorCode, locus);
+            donors[locus] = donor;
+        }
+
+        var distinctDonors = donors.Values.DistinctBy(d => d.DonorId).ToList();
+        Logger.LogInformation("Checking {DonorCount} donor(s) for NEW at {Loci}",
+            distinctDonors.Count, string.Join(", ", donors.Keys));
+        return distinctDonors;
+    }
+
+    /// <summary>
+    /// Data refresh marks the donors it loads with SequenceNumberOfLastUpdate = -1, and the test finds its donors by
+    /// that mark (see <see cref="MatchingHlaReader.FindDonorLoadedByDataRefreshWithNewAllele"/>). No donor with the
+    /// mark at all means Atlas stopped writing it, not that the environment has no donor with NEW.
+    /// </summary>
+    public async Task DataRefreshShouldMarkItsDonors()
+    {
+        var anyMarked = await _workflow.AnyDonorLoadedByDataRefresh();
+        anyMarked.Should().BeTrue("Some donors of the active matching database should have " +
+            "DonorManagementLogs.SequenceNumberOfLastUpdate = -1 after data refresh: Atlas may no longer write it (see ATLAS-972)");
+    }
+
+    /// <summary>
+    /// NEW is one HLA name for all loci, and its P groups do not depend on the donor: checked directly at every matching
+    /// locus, so a locus with no donor with NEW in the environment is still checked.
+    /// </summary>
+    public async Task NewAlleleNameShouldHaveNoPGroupsAtAnyLocus()
+    {
+        var newAlleleNameId = await _workflow.GetNewAlleleNameId();
+        newAlleleNameId.Should().NotBeNull("The matching database should have the HLA name {0}: donors with it were found", HlaTypings.NewAllele);
+
+        using (new AssertionScope())
+        {
+            foreach (var locus in MatchingHlaReader.MatchingLoci)
+            {
+                var pGroupCount = await _workflow.CountPGroups(newAlleleNameId!.Value, locus);
+                pGroupCount.Should().Be(0, "{0} should have no P groups at {1}", HlaTypings.NewAllele, locus);
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="NewAlleleShouldHaveNoPGroups(int, Locus, IReadOnlyCollection{LocusPosition})"/> for a donor already
+    /// in the matching database: the positions with NEW are taken from its typing in the Donors table, at every matching
+    /// locus. The rows are read once, without waiting: data refresh wrote them before the database became active.
+    /// </summary>
+    public async Task NewAlleleShouldHaveNoPGroups(MatchingAlgorithmDonor donor)
+    {
+        var hla = donor.GetHla().ToPhenotypeInfo();
+        foreach (var locus in MatchingHlaReader.MatchingLoci)
+        {
+            var positions = await _workflow.ReadMatchingHla(donor.DonorId, locus);
+
+            // C and DQB1 can be untyped in real data (GetHla gives ""): Atlas writes no matching rows for them
+            var isUntyped = string.IsNullOrEmpty(hla.GetPosition(locus, LocusPosition.One))
+                            && string.IsNullOrEmpty(hla.GetPosition(locus, LocusPosition.Two));
+            if (isUntyped)
+            {
+                positions.Should().BeEmpty("Donor {0} is untyped at {1}, so it should have no matching rows there", donor.DonorId, locus);
+                continue;
+            }
+
+            var newPositions = new[] { LocusPosition.One, LocusPosition.Two }
+                .Where(position => hla.GetPosition(locus, position) == HlaTypings.NewAllele)
+                .ToList();
+            MatchingHlaShouldHaveExpectedPGroups(donor.DonorId, locus, positions, newPositions);
+        }
+    }
+
+    /// <summary>
+    /// Waits until donor management has written the donor's rows at the locus (a donor just imported), then checks them.
+    /// </summary>
     /// <param name="newPositions">Positions that have NEW at this locus: no P groups; the rest must have P groups.</param>
     private async Task DonorLocusShouldHaveExpectedPGroups(int atlasDonorId, Locus locus, IReadOnlyCollection<LocusPosition> newPositions)
     {
         var positions = await _workflow.FetchMatchingHla(atlasDonorId, locus);
         positions.Should().NotBeNull("Donor {0} should have both positions at {1} in the matching database", atlasDonorId, locus);
+        MatchingHlaShouldHaveExpectedPGroups(atlasDonorId, locus, positions!, newPositions);
+    }
+
+    /// <param name="positions">The donor's matching rows at the locus.</param>
+    /// <param name="newPositions">
+    /// Positions that have NEW at this locus: no P groups. The rest must have P groups, unless both positions are
+    /// null-expressing alleles (see <see cref="HlaTypings.NullExpressingNameDivider"/>): such a pair has none.
+    /// </param>
+    private static void MatchingHlaShouldHaveExpectedPGroups(
+        int atlasDonorId, Locus locus, IReadOnlyCollection<MatchingHla> positions, IReadOnlyCollection<LocusPosition> newPositions)
+    {
+        // Atlas gives a null-expressing allele the P groups of both positions, so a pair of them has none
+        var isNullExpressingPair = positions.Count == 2
+                                   && positions.All(p => p.HlaName.Contains(HlaTypings.NullExpressingNameDivider));
 
         using (new AssertionScope())
         {
-            positions!.Should().HaveCount(2, "Donor {0} should have one row per position at {1}", atlasDonorId, locus);
+            positions.Should().HaveCount(2, "Donor {0} should have one row per position at {1}", atlasDonorId, locus);
 
             foreach (var position in new[] { LocusPosition.One, LocusPosition.Two })
             {
-                var actual = positions!.SingleOrDefault(p => p.Position == position);
+                var actual = positions.SingleOrDefault(p => p.Position == position);
                 actual.Should().NotBeNull("Donor {0} should have {1} {2} in the matching database", atlasDonorId, locus, position);
                 if (actual is null) continue;
 
@@ -287,10 +398,18 @@ internal class DonorImportTestSteps
                 }
                 else
                 {
-                    // The known allele has P groups, so a missing relation for NEW is not a missing relation for all
                     actual.HlaName.Should().NotBe(HlaTypings.NewAllele, "Donor {0} {1} {2} HLA name", atlasDonorId, locus, position);
-                    actual.PGroupCount.Should().BePositive("Donor {0} {1} {2} ({3}) should have P groups",
-                        atlasDonorId, locus, position, actual.HlaName);
+                    if (isNullExpressingPair)
+                    {
+                        actual.PGroupCount.Should().Be(0, "Donor {0} {1} has a pair of null-expressing alleles ({2}), which has no P groups",
+                            atlasDonorId, locus, actual.HlaName);
+                    }
+                    else
+                    {
+                        // The known allele has P groups, so a missing relation for NEW is not a missing relation for all
+                        actual.PGroupCount.Should().BePositive("Donor {0} {1} {2} ({3}) should have P groups",
+                            atlasDonorId, locus, position, actual.HlaName);
+                    }
                 }
             }
         }
