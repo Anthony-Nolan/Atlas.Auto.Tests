@@ -227,6 +227,12 @@ internal class DonorImportWorkflow
         return await _matchingHlaReader.CountPGroups(hlaNameId, locus);
     }
 
+    /// <inheritdoc cref="MatchingHlaReader.AnyDonorLoadedByDataRefresh"/>
+    public async Task<bool> AnyDonorLoadedByDataRefresh()
+    {
+        return await _matchingHlaReader.AnyDonorLoadedByDataRefresh();
+    }
+
     /// <inheritdoc cref="MatchingHlaReader.FindDonorLoadedByDataRefreshWithNewAllele"/>
     public async Task<MatchingAlgorithmDonor?> FindDonorLoadedByDataRefreshWithNewAllele(Locus locus)
     {

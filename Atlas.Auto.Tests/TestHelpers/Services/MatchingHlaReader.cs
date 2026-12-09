@@ -19,8 +19,8 @@ internal class MatchingHlaReader(IDbContextFactory<AtlasMatchingContext> matchin
     /// </summary>
     /// <remarks>
     /// Set in Atlas DonorImporter (data refresh), next to "TODO: ATLAS-972: Confirm this is unused and remove".
-    /// If Atlas removes it, <see cref="FindDonorLoadedByDataRefreshWithNewAllele"/> finds no donor while the database
-    /// still has NEW, and the test fails pointing to ATLAS-972.
+    /// If Atlas removes it, <see cref="AnyDonorLoadedByDataRefresh"/> is false and the test fails pointing to
+    /// ATLAS-972, instead of being ignored as environment data.
     /// </remarks>
     private const long SequenceNumberWrittenByDataRefresh = -1;
 
@@ -46,7 +46,10 @@ internal class MatchingHlaReader(IDbContextFactory<AtlasMatchingContext> matchin
             .ToListAsync();
     }
 
-    /// <returns>Id of NEW in HlaNames, one name for all loci; null if no donor of the database has NEW.</returns>
+    /// <returns>
+    /// Id of NEW in HlaNames, one name for all loci; null if no donor of the database ever had NEW. Data refresh does
+    /// not clear HlaNames, so the name can outlive its donors.
+    /// </returns>
     public async Task<int?> GetNewAlleleNameId()
     {
         await using var ctx = matchingFactory.CreateDbContext();
@@ -61,6 +64,20 @@ internal class MatchingHlaReader(IDbContextFactory<AtlasMatchingContext> matchin
     {
         await using var ctx = matchingFactory.CreateDbContext();
         return await ctx.HlaNamePGroupRelationsAt(locus).CountAsync(r => r.HlaNameId == hlaNameId);
+    }
+
+    /// <summary>
+    /// Whether any donor of the active matching database is still marked as loaded by data refresh. A refresh loads
+    /// millions of donors, so none means Atlas no longer writes the marker.
+    /// </summary>
+    /// <remarks>
+    /// No index on SequenceNumberOfLastUpdate: with the marker the first such row is found at once; the whole table is
+    /// scanned only when there is none, and then the test fails anyway.
+    /// </remarks>
+    public async Task<bool> AnyDonorLoadedByDataRefresh()
+    {
+        await using var ctx = matchingFactory.CreateDbContext();
+        return await ctx.DonorManagementLogs.AnyAsync(l => l.SequenceNumberOfLastUpdate == SequenceNumberWrittenByDataRefresh);
     }
 
     /// <summary>

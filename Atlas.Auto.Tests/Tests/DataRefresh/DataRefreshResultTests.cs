@@ -32,8 +32,8 @@ internal class DataRefreshResultTests : TestBase
         var donors = await steps.FindDonorsLoadedByDataRefreshWithNewAllele();
         if (donors.Count == 0)
         {
-            // NEW in the matching database but no such donor found: Atlas stopped marking refresh donors, the test fails
-            await steps.NewAlleleNameShouldBeAbsent();
+            // No donor with the data refresh mark at all: Atlas stopped writing it (ATLAS-972), the test fails
+            await steps.DataRefreshShouldMarkItsDonors();
 
             // Ignore, not Inconclusive: the rerun of failed jobs runs Inconclusive tests again, and this is environment data
             Assert.Ignore("No donor loaded by the last data refresh has NEW at any matching locus: " +

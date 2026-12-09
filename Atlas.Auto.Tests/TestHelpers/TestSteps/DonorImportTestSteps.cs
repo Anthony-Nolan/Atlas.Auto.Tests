@@ -300,16 +300,15 @@ internal class DonorImportTestSteps
     }
 
     /// <summary>
-    /// Called when no donor loaded by the last data refresh with NEW was found. After a refresh the matching database
-    /// has only the HLA names its donors have, so no NEW name means no donor with NEW: environment data. NEW there
-    /// means such donors exist, but none is marked as loaded by the refresh: Atlas changed, not the environment.
+    /// Data refresh marks the donors it loads with SequenceNumberOfLastUpdate = -1, and the test finds its donors by
+    /// that mark (see <see cref="MatchingHlaReader.FindDonorLoadedByDataRefreshWithNewAllele"/>). No donor with the
+    /// mark at all means Atlas stopped writing it, not that the environment has no donor with NEW.
     /// </summary>
-    public async Task NewAlleleNameShouldBeAbsent()
+    public async Task DataRefreshShouldMarkItsDonors()
     {
-        var newAlleleNameId = await _workflow.GetNewAlleleNameId();
-        newAlleleNameId.Should().BeNull("The matching database has {0}, but no searchable donor with it has " +
-            "DonorManagementLogs.SequenceNumberOfLastUpdate = -1: Atlas may no longer write -1 on data refresh (see ATLAS-972), " +
-            "or donor management has updated every such donor", HlaTypings.NewAllele);
+        var anyMarked = await _workflow.AnyDonorLoadedByDataRefresh();
+        anyMarked.Should().BeTrue("Some donors of the active matching database should have " +
+            "DonorManagementLogs.SequenceNumberOfLastUpdate = -1 after data refresh: Atlas may no longer write it (see ATLAS-972)");
     }
 
     /// <summary>
