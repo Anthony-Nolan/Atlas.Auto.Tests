@@ -19,8 +19,8 @@ internal class MatchingHlaSqlHelper(IDbContextFactory<AtlasMatchingContext> matc
     /// </summary>
     /// <remarks>
     /// Set in Atlas DonorImporter (data refresh), next to "TODO: ATLAS-972: Confirm this is unused and remove".
-    /// If Atlas removes it, <see cref="FindDonorLoadedByDataRefreshWithNewAllele"/> finds no donor and the test becomes
-    /// Inconclusive: look here first.
+    /// If Atlas removes it, <see cref="FindDonorLoadedByDataRefreshWithNewAllele"/> finds no donor and the test is
+    /// ignored: look here first.
     /// </remarks>
     private const long SequenceNumberWrittenByDataRefresh = -1;
 

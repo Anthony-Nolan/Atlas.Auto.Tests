@@ -282,7 +282,8 @@ internal class DonorImportTestSteps
             var donor = await _workflow.FindDonorLoadedByDataRefreshWithNewAllele(locus);
             if (donor is null)
             {
-                Logger.LogWarning("No donor loaded by the last data refresh has NEW at {Locus}: environment data, {Locus} is not checked",
+                Logger.LogWarning("No donor loaded by the last data refresh has NEW at {Locus}: environment data, " +
+                    "donor matching rows at {Locus} are not checked (NEW P groups are still counted at every locus)",
                     locus, locus);
                 continue;
             }
