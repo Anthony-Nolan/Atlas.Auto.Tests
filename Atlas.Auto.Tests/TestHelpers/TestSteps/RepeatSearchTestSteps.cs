@@ -5,6 +5,7 @@ using Atlas.Auto.Tests.TestHelpers.Extensions;
 using Atlas.Auto.Tests.TestHelpers.InternalModels;
 using Atlas.Auto.Tests.TestHelpers.Services;
 using Atlas.Auto.Tests.TestHelpers.Settings;
+using Atlas.Auto.Tests.TestHelpers.SourceData;
 using LochNessBuilder;
 using Atlas.Client.Models.Search.Requests;
 using Atlas.Client.Models.Search.Results;
@@ -32,6 +33,9 @@ internal class RepeatSearchTestSteps : SearchTestStepsBase
     private readonly NotificationFetcher<MatchingResultsNotification> _matchingNotificationFetcher;
     private readonly NotificationFetcher<SearchResultsNotification> _searchNotificationFetcher;
     private readonly SearchTestSteps _searchTestSteps;
+
+    /// <summary>Repeat searches this test sent, by repeat search ID.</summary>
+    private readonly Dictionary<string, SubmittedSearch> _submittedRepeatSearches = new();
 
     public RepeatSearchTestSteps(
         IServiceProvider provider,
@@ -71,6 +75,14 @@ internal class RepeatSearchTestSteps : SearchTestStepsBase
         await _donorImportSteps.EditDonorHla(donorCode, donorType, hlaBuilder);
     }
 
+    /// <summary>
+    /// Same HLA, another ethnicity: the donor still matches, and the repeat search finds it again.
+    /// </summary>
+    public async Task EditDonorEthnicity(string donorCode, ImportDonorType donorType, Builder<ImportedHla> hlaBuilder)
+    {
+        await _donorImportSteps.EditDonorEthnicity(donorCode, donorType, hlaBuilder, TestConstants.EditedEthnicity);
+    }
+
     public async Task DeleteDonors(IReadOnlyCollection<string> donorCodes)
     {
         await _donorImportSteps.DeleteDonors(donorCodes);
@@ -82,6 +94,26 @@ internal class RepeatSearchTestSteps : SearchTestStepsBase
         var response = await _searchTestSteps.SubmitSearchRequest(searchRequestFileName, parallelMatchPrediction);
         await _searchTestSteps.MatchingShouldOnlyReturnExpectedDonors(response.SearchIdentifier, donorChanges);
         return response.SearchIdentifier;
+    }
+
+    /// <summary>
+    /// Sends the search the repeat search repeats; matching finds the test's matching donors and not the others.
+    /// </summary>
+    /// <returns>
+    /// The search ID and every donor matching found, other tests' donors included: Atlas keeps these as the original
+    /// results, and a repeat search counts its changes against them.
+    /// </returns>
+    public async Task<(string SearchId, IReadOnlyCollection<string> FoundDonors)> OriginalSearchShouldHaveFoundDonors(
+        string searchRequestFileName, DonorChanges donors, bool? parallelMatchPrediction)
+    {
+        var response = await _searchTestSteps.SubmitSearchRequest(searchRequestFileName, parallelMatchPrediction);
+        var foundDonors = await _searchTestSteps.MatchingShouldHaveFoundDonors(response.SearchIdentifier);
+
+        foundDonors.Should().Contain(donors.NewlyMatching,
+            "original search {0} should find the test's matching donors", response.SearchIdentifier);
+        foundDonors.Should().NotContain(donors.NoLongerMatching,
+            "original search {0} should not find the test's non-matching donors", response.SearchIdentifier);
+        return (response.SearchIdentifier, foundDonors);
     }
 
     public async Task<string> SubmitRepeatSearchRequest(
@@ -100,8 +132,14 @@ internal class RepeatSearchTestSteps : SearchTestStepsBase
             SearchCutoffDate = searchCutOff
         };
 
+        // Taken at every try, so it ends up as the time of the try that was accepted: search tracking stores that one
+        var submittedAtUtc = DateTime.UtcNow;
         var response = await _pollyRetry.ExecuteWithRetry(
-            async () => await _publicApiClient.PostRepeatSearchRequest(repeatRequest),
+            async () =>
+            {
+                submittedAtUtc = DateTime.UtcNow;
+                return await _publicApiClient.PostRepeatSearchRequest(repeatRequest);
+            },
             _retry.ApiCall, $"Submit repeat search request for original search '{originalSearchId}'");
         var result = AssertNotNull(response, "Repeat search API should have responded");
 
@@ -109,7 +147,13 @@ internal class RepeatSearchTestSteps : SearchTestStepsBase
             "Repeat search request should have been accepted but got validation failures: {0}",
             string.Join(", ", result.ValidationFailures.Select(f => f.ErrorMessage)));
 
-        return result.Response!.RepeatSearchIdentifier;
+        var repeatSearchId = result.Response!.RepeatSearchIdentifier;
+        _logger.LogInformation("Repeat search request id: {RepeatSearchIdentifier}", repeatSearchId);
+
+        // Kept for the search tracking check: what was sent is what search tracking should have stored
+        _submittedRepeatSearches[repeatSearchId] = new SubmittedSearch(repeatSearchId, originalSearchRequest, submittedAtUtc,
+            new SubmittedRepeat(originalSearchId, searchCutOff));
+        return repeatSearchId;
     }
 
     public async Task RepeatMatchingShouldHaveIdentifiedExpectedChanges(
@@ -117,23 +161,79 @@ internal class RepeatSearchTestSteps : SearchTestStepsBase
         string searchId,
         DonorChanges donorChanges)
     {
-        var notification = await FetchMatchingResultsNotification(repeatSearchId, searchId);
-        notification.MatchingShouldHaveBeenSuccessful();
+        var matchingResultSet = await DownloadRepeatMatchingResultSet(repeatSearchId, searchId);
 
-        var matchingResultSet = await _pollyRetry.ExecuteWithRetry(
-            async () => await _blobHelper.DownloadResultSet<RepeatMatchingAlgorithmResultSet, MatchingAlgorithmResult>(
-                notification.BlobStorageContainerName, notification.ResultsFileName, notification.BatchFolderName),
-            _retry.FetchResultSet, $"Fetch repeat matching result set for repeat search '{repeatSearchId}'");
-        AssertNotNull(matchingResultSet,
-            "Matching result set should have been fetched for repeat search");
-
-        ExpectedDonorsShouldNoLongerMatch(matchingResultSet!.NoLongerMatchingDonors, donorChanges.NoLongerMatching);
+        ExpectedDonorsShouldNoLongerMatch(matchingResultSet.NoLongerMatchingDonors, donorChanges.NoLongerMatching);
 
         foreach (var newlyMatchedDonor in donorChanges.NewlyMatching)
         {
             var donorResult = matchingResultSet.GetDonorResult(newlyMatchedDonor);
             await DonorResultShouldBeAsExpected(donorResult, "MatchingResult");
         }
+    }
+
+    /// <summary>
+    /// Repeat matching found the test's donor changes.
+    /// </summary>
+    /// <param name="originalDonors">Every donor the original search found: see <see cref="OriginalSearchShouldHaveFoundDonors"/>.</param>
+    /// <param name="stillMatchingDonors">
+    /// The test's donors that match before the cut-off, were edited after it and still match: Atlas counts them as updated.
+    /// </param>
+    /// <returns>
+    /// How the repeat results differ from the original ones, counted the way Atlas counts them: a donor found again is
+    /// updated, any other donor found is added. Other tests change donors the search matches too, so the counts are
+    /// taken from the two result sets, not from the test's changes alone. Removed donors are counted from the
+    /// no-longer-matching list of the repeat result set: the test cannot see which other donors changed after the cut-off.
+    /// </returns>
+    public async Task<RepeatSearchResultCounts> RepeatMatchingShouldHaveFoundChanges(
+        string repeatSearchId,
+        string searchId,
+        IReadOnlyCollection<string> originalDonors,
+        DonorChanges donorChanges,
+        IReadOnlyCollection<string> stillMatchingDonors)
+    {
+        var matchingResultSet = await DownloadRepeatMatchingResultSet(repeatSearchId, searchId);
+        var foundDonors = matchingResultSet.Results.Select(r => r.DonorCode).ToList();
+
+        // The test's donors: new matching ones found, still matching ones found again, others no longer matching
+        foundDonors.Should().Contain(donorChanges.NewlyMatching,
+            "repeat search {0} should find the donors that match since the cut-off", repeatSearchId);
+        foundDonors.Should().Contain(stillMatchingDonors,
+            "repeat search {0} should find again the donors that still match", repeatSearchId);
+        ExpectedDonorsShouldNoLongerMatch(matchingResultSet.NoLongerMatchingDonors, donorChanges.NoLongerMatching);
+
+        var counts = new RepeatSearchResultCounts(
+            Added: foundDonors.Except(originalDonors).Count(),
+            Removed: matchingResultSet.NoLongerMatchingDonors.Count(),
+            Updated: foundDonors.Intersect(originalDonors).Count());
+        _logger.LogInformation("Repeat search {RepeatSearchId}: {Added} added, {Removed} removed, {Updated} updated results",
+            repeatSearchId, counts.Added, counts.Removed, counts.Updated);
+        return counts;
+    }
+
+    /// <summary>
+    /// The repeat search sent its final results, without checking what it found: for tests that check something else
+    /// about the repeat search.
+    /// </summary>
+    public async Task RepeatSearchShouldHaveSucceeded(string repeatSearchId, string searchId)
+    {
+        var notification = await FetchSearchResultsNotification(repeatSearchId, searchId);
+        notification.SearchShouldHaveBeenSuccessful();
+    }
+
+    /// <summary>
+    /// QA-1889: search tracking stored the repeat search like a new search (see
+    /// <see cref="SearchTrackingTestSteps.SearchShouldHaveBeenTracked"/>), under the repeat search ID, with the
+    /// original search ID and cut-off date, the result counts, and the original search ID on every event.
+    /// </summary>
+    /// <param name="expectedSearchCriteria">As the request file asks for, e.g. "10/10".</param>
+    /// <param name="repeatCounts">From <see cref="RepeatMatchingShouldHaveFoundChanges"/>.</param>
+    public async Task RepeatSearchShouldHaveBeenTracked(
+        string repeatSearchId, string expectedSearchCriteria, RepeatSearchResultCounts repeatCounts)
+    {
+        var repeatSearch = GetSubmittedRepeatSearch(repeatSearchId);
+        var matchingNotification = await FetchMatchingResultsNotification(repeatSearchId, repeatSearch.Repeat!.OriginalSearchId);
+        await SearchTracking.SearchShouldHaveBeenTracked(repeatSearch, expectedSearchCriteria, matchingNotification, repeatCounts);
     }
 
     public async Task RepeatMatchingShouldHaveFailedValidation(
@@ -180,6 +280,29 @@ internal class RepeatSearchTestSteps : SearchTestStepsBase
         var validationErrors = result.ValidationFailures.ToList();
         validationErrors.ShouldContain("'Original Search Id' must not be empty.");
         validationErrors.ShouldContain("'Search Cutoff Date' must not be empty.");
+    }
+
+    /// <summary>Repeat matching succeeded; returns the result set it stored.</summary>
+    private async Task<RepeatMatchingAlgorithmResultSet> DownloadRepeatMatchingResultSet(string repeatSearchId, string searchId)
+    {
+        var notification = await FetchMatchingResultsNotification(repeatSearchId, searchId);
+        notification.MatchingShouldHaveBeenSuccessful();
+
+        var matchingResultSet = await _pollyRetry.ExecuteWithRetry(
+            async () => await _blobHelper.DownloadResultSet<RepeatMatchingAlgorithmResultSet, MatchingAlgorithmResult>(
+                notification.BlobStorageContainerName, notification.ResultsFileName, notification.BatchFolderName),
+            _retry.FetchResultSet, $"Fetch repeat matching result set for repeat search '{repeatSearchId}'");
+        return AssertNotNull(matchingResultSet,
+            "Matching result set should have been fetched for repeat search");
+    }
+
+    private SubmittedSearch GetSubmittedRepeatSearch(string repeatSearchId)
+    {
+        return _submittedRepeatSearches.TryGetValue(repeatSearchId, out var repeatSearch)
+            ? repeatSearch
+            : throw new InvalidOperationException(
+                $"Repeat search {repeatSearchId} was not sent by {nameof(SubmitRepeatSearchRequest)} of this test, " +
+                "so the test does not know what search tracking should have stored.");
     }
 
     private async Task<MatchingResultsNotification> FetchMatchingResultsNotification(string repeatSearchId, string searchId)

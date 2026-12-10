@@ -61,6 +61,34 @@ internal class DonorImportStepsForSearchTests
         await _donorImportTestSteps.MatchingAlgorithmDonorInfoShouldBe(donorList);
     }
 
+    /// <summary>
+    /// Edits a donor without changing anything matching uses: the same HLA, another ethnicity. Matching still records
+    /// the update time, so a repeat search with an earlier cut-off searches the donor again.
+    /// </summary>
+    /// <param name="hlaBuilder">The HLA the donor already has.</param>
+    public async Task EditDonorEthnicity(
+        string donorCode, ImportDonorType donorType, Builder<ImportedHla> hlaBuilder, string ethnicity)
+    {
+        _logger.LogInformation("Edit ethnicity of test {DonorType} with record id {DonorCode}", donorType, donorCode);
+
+        const int donorCount = 1;
+        var editedAt = DateTimeOffset.UtcNow;
+        var donorUpdate = DonorUpdateBuilder.Default
+            .WithRecordIds(new[] { donorCode })
+            .WithDonorType(donorType)
+            .WithHla(hlaBuilder)
+            .With(d => d.Ethnicity, ethnicity)
+            .WithChangeType(ImportDonorChangeType.Edit)
+            .Build(donorCount);
+
+        var request = await _donorImportTestSteps.ImportDiffDonorFile(donorUpdate);
+        await _donorImportTestSteps.DonorImportShouldHaveBeenSuccessful(request.FileName, donorCount, 0);
+        var atlasIds = await _donorImportTestSteps.DonorStoreShouldHaveExpectedDonors(donorUpdate.ToList());
+
+        // The matching donor info does not change, only the time of its last update: wait for that
+        await _donorImportTestSteps.DonorManagementLogsShouldHaveBeenUpdated(atlasIds.Values, editedAt);
+    }
+
     public async Task DeleteDonors(IReadOnlyCollection<string> donorCodes)
     {
         var donorUpdate = DonorUpdateBuilder.Default

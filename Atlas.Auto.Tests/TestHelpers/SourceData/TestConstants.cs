@@ -18,6 +18,9 @@ namespace Atlas.Auto.Tests.TestHelpers.SourceData
         public const string DefaultRegistryCode = AutoTestTag + "Registry";
         public const string DefaultEthnicity = AutoTestTag + "Ethnicity";
 
+        /// <summary>For an edit that changes nothing matching uses.</summary>
+        public const string EditedEthnicity = AutoTestTag + "EditedEthnicity";
+
         public const ImportDonorType DefaultDonorType = ImportDonorType.Adult;
     }
 }
