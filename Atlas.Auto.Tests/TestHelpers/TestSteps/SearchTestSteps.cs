@@ -140,6 +140,15 @@ internal class SearchTestSteps : SearchTestStepsBase
     }
 
     /// <summary>
+    /// Matching succeeded; returns every donor it found, the test's and any other donor the search matches.
+    /// </summary>
+    public async Task<IReadOnlyCollection<string>> MatchingShouldHaveFoundDonors(string searchRequestId)
+    {
+        var matchingResultSet = await DownloadMatchingResultSet(searchRequestId);
+        return matchingResultSet.Results.Select(r => r.DonorCode).ToList();
+    }
+
+    /// <summary>
     /// The search sent its final results, without checking what it found: for tests that check something else about
     /// the search.
     /// </summary>
@@ -228,6 +237,20 @@ internal class SearchTestSteps : SearchTestStepsBase
         string searchRequestId,
         IEnumerable<string> expectedDonorCodes)
     {
+        var matchingResultSet = await DownloadMatchingResultSet(searchRequestId);
+
+        foreach (var expectedDonorCode in expectedDonorCodes)
+        {
+            var donorResult = matchingResultSet.GetDonorResult(expectedDonorCode);
+            await DonorResultShouldBeAsExpected(donorResult, "MatchingResult");
+        }
+
+        return matchingResultSet.Results;
+    }
+
+    /// <summary>Matching succeeded; returns the result set it stored.</summary>
+    private async Task<OriginalMatchingAlgorithmResultSet> DownloadMatchingResultSet(string searchRequestId)
+    {
         var notification = await FetchMatchingResultsNotification(searchRequestId);
         notification.MatchingShouldHaveBeenSuccessful();
 
@@ -238,12 +261,6 @@ internal class SearchTestSteps : SearchTestStepsBase
         AssertNotNull(matchingResultSet,
             $"Matching result set should have been fetched for search request {searchRequestId}");
 
-        foreach (var expectedDonorCode in expectedDonorCodes)
-        {
-            var donorResult = matchingResultSet!.GetDonorResult(expectedDonorCode);
-            await DonorResultShouldBeAsExpected(donorResult, "MatchingResult");
-        }
-
-        return matchingResultSet!.Results;
+        return matchingResultSet!;
     }
 }

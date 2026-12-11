@@ -1,7 +1,9 @@
+using Atlas.Auto.Tests.TestHelpers.Attributes;
 using Atlas.Auto.Tests.TestHelpers.Builders;
 using Atlas.Auto.Tests.TestHelpers.InternalModels;
 using Atlas.Auto.Tests.TestHelpers.TestSteps;
 using Atlas.DonorImport.FileSchema.Models;
+using FluentAssertions;
 using System.Runtime.CompilerServices;
 
 namespace Atlas.Auto.Tests.Tests.RepeatSearch;
@@ -34,6 +36,46 @@ internal class RepeatSearchHappyPathTests : RepeatSearchTestBase
             donorType: ImportDonorType.Cord,
             requestFileName: "search-request-cord-4_8.json",
             parallelMatchPrediction: parallelMatchPrediction);
+    }
+
+    /// <summary>
+    /// QA-2964: a successful repeat search is tracked like a new search, under the repeat search ID: the original search
+    /// ID and cut-off date, the counts of added, removed and updated results, one successful matching attempt and match
+    /// prediction, and the original search ID on every search tracking event.
+    /// </summary>
+    [Category($"{TestCategoryPrefix}_Adult")]
+    [TestCase(true, TestName = "{m} (new)")]
+    [TestCase(false, TestName = "{m} (old)")]
+    [ManualTest("QA-1889")]
+    [AutoTest("QA-2964")]
+    public async Task RepeatSearch_Donor_10_10_TracksSuccessfulRepeatSearch(bool parallelMatchPrediction)
+    {
+        // No test-level retry: a search tracking failure that happens only sometimes is still a bug
+        var steps = GetRepeatSearchTestSteps(nameof(RepeatSearch_Donor_10_10_TracksSuccessfulRepeatSearch));
+        const string requestFileName = "search-request-donor-10_10.json";
+
+        // Original search: finds the matching donors, not the other one
+        var firstDonors = await CreateFirstDonors(steps, ImportDonorType.Adult);
+        var stillMatchingDonor = await steps.CreateDonor(ImportDonorType.Adult, ImportedHlaBuilder.SearchTestPhenotype);
+        var (originalSearchId, originalDonors) = await steps.OriginalSearchShouldHaveFoundDonors(
+            requestFileName, firstDonors, parallelMatchPrediction);
+        originalDonors.Should().Contain(stillMatchingDonor,
+            "original search {0} should find the donor that still matches after the cut-off", originalSearchId);
+
+        // After the cut-off: the first two donors swap HLA, a new matching donor is added, and the still matching donor
+        // is edited without an HLA change (a repeat search only searches donors edited after its cut-off)
+        var searchCutOff = DateTimeOffset.UtcNow;
+        var donorChanges = await ApplyDonorChanges(steps, ImportDonorType.Adult, firstDonors);
+        await steps.EditDonorEthnicity(stillMatchingDonor, ImportDonorType.Adult, ImportedHlaBuilder.SearchTestPhenotype);
+
+        // Repeat search finds the changes and sends its final results
+        var repeatSearchId = await steps.SubmitRepeatSearchRequest(
+            requestFileName, originalSearchId, searchCutOff, parallelMatchPrediction);
+        var repeatCounts = await steps.RepeatMatchingShouldHaveFoundChanges(
+            repeatSearchId, originalSearchId, originalDonors, donorChanges, stillMatchingDonors: [stillMatchingDonor]);
+        await steps.RepeatSearchShouldHaveSucceeded(repeatSearchId, originalSearchId);
+
+        await steps.RepeatSearchShouldHaveBeenTracked(repeatSearchId, expectedSearchCriteria: "10/10", repeatCounts);
     }
 
     private async Task RunRepeatSearch(

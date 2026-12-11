@@ -17,7 +17,7 @@ internal static class SearchTrackingAssertions
     private static readonly TimeSpan RequestTimeTolerance = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// The request row holds the search the test sent.
+    /// The request row holds the search the test sent: a new search, or a repeat search of its original search.
     /// </summary>
     /// <returns>
     /// The request as matching got it, with ParallelMatchPrediction and UsePrecomputedGenotypeSets always set:
@@ -28,15 +28,24 @@ internal static class SearchTrackingAssertions
         this SearchTrackingRequest request, SubmittedSearch submitted, string expectedSearchCriteria)
     {
         var sent = submitted.Request;
-        var stored = JsonConvert.DeserializeObject<SearchRequest>(request.RequestJson)!;
+        var repeat = submitted.Repeat;
         var storedRegistryCodes = JsonConvert.DeserializeObject<List<string>>(request.DonorRegistryCodes ?? "null");
+
+        // A repeat search stores the whole repeat request: original search ID, cut-off date and the search request
+        var storedRepeat = repeat == null ? null : JsonConvert.DeserializeObject<RepeatSearchRequest>(request.RequestJson)!;
+        var stored = storedRepeat?.SearchRequest ?? JsonConvert.DeserializeObject<SearchRequest>(request.RequestJson)!;
 
         using (new AssertionScope())
         {
-            // New search, not a repeat search
-            request.IsRepeatSearch.Should().BeFalse();
-            request.OriginalSearchIdentifier.Should().BeNull();
-            request.RepeatSearchCutOffDate.Should().BeNull();
+            // New search, or repeat search of the original search with its cut-off date
+            request.IsRepeatSearch.Should().Be(repeat != null);
+            request.OriginalSearchIdentifier.Should().Be(repeat?.OriginalSearchId.ToLowerInvariant());
+            request.RepeatSearchCutOffDate.Should().Be(repeat?.SearchCutoffDate.UtcDateTime);
+            if (repeat != null)
+            {
+                storedRepeat!.OriginalSearchId.Should().Be(repeat.OriginalSearchId);
+                storedRepeat.SearchCutoffDate.Should().Be(repeat.SearchCutoffDate);
+            }
 
             // Criteria as sent
             request.SearchCriteria.Should().Be(expectedSearchCriteria);
@@ -64,8 +73,9 @@ internal static class SearchTrackingAssertions
     /// <summary>
     /// Matching found results on its first attempt and sent them: the same count and HLA version as its notification.
     /// </summary>
+    /// <param name="repeatCounts">Null for a new search; for a repeat search, how its results differ from the original ones.</param>
     public static void MatchingShouldHaveSucceeded(
-        this SearchTrackingRequest request, MatchingResultsNotification notification)
+        this SearchTrackingRequest request, MatchingResultsNotification notification, RepeatSearchResultCounts? repeatCounts)
     {
         // Precondition: matching scores only the donors it found, so without results there are no scoring times
         notification.NumberOfResults.Should().BePositive(
@@ -84,9 +94,9 @@ internal static class SearchTrackingAssertions
             request.MatchingAlgorithm_ResultsSentTimeUtc.Should().NotBeNull();
 
             // Only a repeat search counts changed results
-            request.MatchingAlgorithm_RepeatSearch_AddedResultCount.Should().BeNull();
-            request.MatchingAlgorithm_RepeatSearch_RemovedResultCount.Should().BeNull();
-            request.MatchingAlgorithm_RepeatSearch_UpdatedResultCount.Should().BeNull();
+            request.MatchingAlgorithm_RepeatSearch_AddedResultCount.Should().Be(repeatCounts?.Added);
+            request.MatchingAlgorithm_RepeatSearch_RemovedResultCount.Should().Be(repeatCounts?.Removed);
+            request.MatchingAlgorithm_RepeatSearch_UpdatedResultCount.Should().Be(repeatCounts?.Updated);
         }
     }
 

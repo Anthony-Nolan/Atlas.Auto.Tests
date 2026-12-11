@@ -34,14 +34,20 @@ internal class SearchTrackingTestSteps
     }
 
     /// <summary>
-    /// QA-1888: waits until search tracking has finished a search with match prediction, then checks everything it
-    /// stored: the request as sent, one successful matching attempt, one successful match prediction, every event of
-    /// the search sent (see <see cref="SearchEventsShouldHaveBeenSent"/>) and none dead-lettered.
+    /// QA-1888, QA-1889: waits until search tracking has finished a search or repeat search with match prediction,
+    /// then checks everything it stored: the request as sent, one successful matching attempt, one successful match
+    /// prediction, every event of the search sent (see <see cref="SearchEventsShouldHaveBeenSent"/>) and none
+    /// dead-lettered.
     /// </summary>
+    /// <param name="search">For a repeat search, with its original search ID and cut-off date.</param>
     /// <param name="expectedSearchCriteria">As the request file asks for, e.g. "10/10".</param>
     /// <param name="matchingNotification">Matching results notification of the search: the stored counts must match it.</param>
+    /// <param name="repeatCounts">Null for a new search; for a repeat search, how its results differ from the original ones.</param>
     public async Task SearchShouldHaveBeenTracked(
-        SubmittedSearch search, string expectedSearchCriteria, MatchingResultsNotification matchingNotification)
+        SubmittedSearch search,
+        string expectedSearchCriteria,
+        MatchingResultsNotification matchingNotification,
+        RepeatSearchResultCounts? repeatCounts = null)
     {
         var tracking = await WaitForTracking(search.SearchIdentifier, t => t.IsMatchPredictionFinished,
             "results sent, matching attempt and match prediction completed");
@@ -53,7 +59,7 @@ internal class SearchTrackingTestSteps
         // Matching: one successful attempt
         tracking.Attempts.Should().ContainSingle("matching should have run once for search {0}", search.SearchIdentifier);
         tracking.Attempts.Single().ShouldHaveSucceeded();
-        request.MatchingShouldHaveSucceeded(matchingNotification);
+        request.MatchingShouldHaveSucceeded(matchingNotification, repeatCounts);
 
         // Match prediction: one successful run, then the final results were sent
         tracking.MatchPredictions.Should().ContainSingle("match prediction should have run once for search {0}", search.SearchIdentifier);
@@ -62,7 +68,7 @@ internal class SearchTrackingTestSteps
         request.MatchPredictionShouldHaveSucceeded(matchPrediction);
 
         // Events and dead-letter queue
-        await SearchEventsShouldHaveBeenSent(request, matchPrediction.IsParallelMatchPrediction);
+        await SearchEventsShouldHaveBeenSent(request, search.Repeat?.OriginalSearchId, matchPrediction.IsParallelMatchPrediction);
         await EventsShouldNotHaveBeenDeadLettered(request);
     }
 
@@ -86,7 +92,7 @@ internal class SearchTrackingTestSteps
         // Matching: one successful attempt
         tracking.Attempts.Should().ContainSingle("matching should have run once for search {0}", search.SearchIdentifier);
         tracking.Attempts.Single().ShouldHaveSucceeded();
-        request.MatchingShouldHaveSucceeded(matchingNotification);
+        request.MatchingShouldHaveSucceeded(matchingNotification, repeatCounts: null);
 
         // Match prediction: nothing stored, no final results
         request.MatchPredictionShouldNotHaveRun();
@@ -191,7 +197,8 @@ internal class SearchTrackingTestSteps
     /// their Started/Ended pair again at every try, so those pairs are counted on their own; see
     /// <see cref="RetriedStagePairs"/>. Every other event, results sent included, must come exactly as listed.
     /// </summary>
-    private async Task SearchEventsShouldHaveBeenSent(SearchTrackingRequest request, bool isParallel)
+    /// <param name="originalSearchId">Null for a new search; the original search ID for a repeat search.</param>
+    private async Task SearchEventsShouldHaveBeenSent(SearchTrackingRequest request, string? originalSearchId, bool isParallel)
     {
         var batches = isParallel ? request.MatchPrediction_TotalNumberOfBatches!.Value : 1;
         List<string> expected =
@@ -199,7 +206,7 @@ internal class SearchTrackingTestSteps
             ..SearchTrackingEventTypes.SuccessfulMatching,
             ..SearchTrackingEventTypes.SuccessfulMatchPrediction(batches)
         ];
-        var sent = (await ReadEventsWithProperties(request, originalSearchId: null)).Select(e => e.EventType).ToList();
+        var sent = (await ReadEventsWithProperties(request, originalSearchId)).Select(e => e.EventType).ToList();
 
         // Every event outside the retried pairs: exactly as listed
         var retriedPairs = RetriedStagePairs(isParallel, batches);
