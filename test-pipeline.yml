@@ -8,17 +8,31 @@ parameters:
   displayName: "Change Atlas function app settings for the tests that need them (restarts those apps; off: the tests are skipped)"
   type: boolean
   default: true
+# The Atlas build whose in-process Data Refresh tests run (Atlas.MatchingAlgorithm.Test.DataRefresh, from its "Tests"
+# artifact). The release that deploys a build passes its id (queue_e2e_tests.ps1 -AtlasBuildId); 'latest' takes the
+# build of the last successful deployment of the environment under test (pipeline/Resolve-AtlasBuild.ps1).
+- name: atlasBuildId
+  displayName: "Atlas build id for the in-process Data Refresh tests ('latest': the build last deployed to the environment)"
+  type: string
+  default: 'latest'
 
 extends:
   template: azure-test-run-template.yml
   parameters:
     changeFunctionAppSettings: ${{ parameters.changeFunctionAppSettings }}
+    atlasBuildId: ${{ parameters.atlasBuildId }}
     # Pipeline name -> its environment: the variable group with its settings and the Azure service connection its tests
     # use. A pipeline needs its entry here before it can run. See "Pipeline Variables" in README.md.
     environments:
       '[DEV-ATLAS] Atlas E2E Tests':
         variableGroup: 'DEV-ATLAS Atlas E2E Tests'
         serviceConnection: 'Atlas Dev WIF'
+        # The Atlas build pipeline (build-pipeline.yml of the Atlas repository), in this project.
+        atlasBuildPipelineId: 54
+        # The Atlas release definition ("Atlas Release") and its stage that deploys this environment (DEV): with
+        # atlasBuildId 'latest', the build of its last successful deployment is tested in process.
+        atlasReleaseDefinitionId: 1
+        atlasReleaseEnvironmentId: 5
     # categories: tag -> its categories. Each category is published as its own test run, tagged with its tag.
     testRuns:
     - name: healthCheck
