@@ -9,10 +9,11 @@ parameters:
   type: boolean
   default: true
 # The Atlas build whose in-process Data Refresh tests run (Atlas.MatchingAlgorithm.Test.DataRefresh, from its "Tests"
-# artifact). The release that deploys a build passes its id (queue_e2e_tests.ps1 -AtlasBuildId); 'latest' takes the
+# artifact): its number (e.g. 20261210.1) or its id. The release that deploys a build passes its id
+# (queue_e2e_tests.ps1 -AtlasBuildId); 'latest' takes the
 # build of the last successful deployment of the environment under test (pipeline/Resolve-AtlasBuild.ps1).
 - name: atlasBuildId
-  displayName: "Atlas build id for the in-process Data Refresh tests ('latest': the build last deployed to the environment)"
+  displayName: "Atlas build for the in-process Data Refresh tests: its number (e.g. 20261210.1) or id, or 'latest' (the build last deployed to the environment)"
   type: string
   default: 'latest'
 

@@ -53,8 +53,8 @@ The test project connects directly to Atlas infrastructure rather than through d
 - Every test run starts by removing the test donors earlier runs left behind, so two runs must not target the same Atlas at the same time.
 - Make sure to add a new Category of tests under its tag in `categories` of the appropriate test run.
 - Alongside, on an ubuntu agent of its own, the **In-process Data Refresh** stage runs the Data Refresh of an Atlas build end to end in its test process, against SQL Server, Azurite, the Service Bus emulator and Redis in containers. It needs nothing from the Atlas under test.
-  - It runs `Atlas.MatchingAlgorithm.Test.DataRefresh` from the "Tests" artifact of the Atlas build named by the `atlasBuildId` parameter: the release passes the deployed build (`queue_e2e_tests.ps1 -AtlasBuildId`), and `latest` (the default, e.g. a manual run) takes the build of the last successful deployment of the environment under test by the Atlas release (`pipeline/Resolve-AtlasBuild.ps1`). See that project's `README.md` in the Atlas repository.
-  - A build from before ATL-643 has no such tests: the stage warns and runs nothing.
+  - It runs `Atlas.MatchingAlgorithm.Test.DataRefresh` from the "Tests" artifact of the Atlas build named by the `atlasBuildId` parameter, its number (e.g. `20261210.1`) or its id: the release passes the deployed build (`queue_e2e_tests.ps1 -AtlasBuildId`), and `latest` (the default, e.g. a manual run) takes the build of the last successful deployment of the environment under test by the Atlas release (`pipeline/Resolve-AtlasBuild.ps1`). See that project's `README.md` in the Atlas repository.
+  - The stage's log names the build by both, e.g. `20261210.1 (id 80442)`. A build from before ATL-643 has no such tests: the stage warns and runs nothing.
   - In the pipeline's `environments` entry, `atlasBuildPipelineId` is the id of the Atlas build pipeline, `atlasReleaseDefinitionId` that of the Atlas release definition and `atlasReleaseEnvironmentId` that of its stage that deploys the environment. The pipeline needs read access to the build's artifacts and View releases on the release definition.
 
 ### Pipeline Variables

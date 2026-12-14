@@ -4,18 +4,20 @@
     deployment of the environment under test.
 
 .DESCRIPTION
-    With AtlasBuildId 'latest' (a manual or scheduled run), takes the build of the last successful deployment of
-    ReleaseEnvironmentId by the release definition ReleaseDefinitionId: Atlas is deployed only by that release, so it is
-    the build running on the environment under test. Otherwise (the release that deploys a build passes its id), takes
-    AtlasBuildId as it is.
+    AtlasBuildId is one of:
+    - a build number, e.g. 20261210.1, as the Atlas build pipeline shows it;
+    - a build id, e.g. 80442 (the release that deploys a build passes its id: queue_e2e_tests.ps1 -AtlasBuildId);
+    - 'latest' (a manual or scheduled run): the build of the last successful deployment of ReleaseEnvironmentId by the
+      release definition ReleaseDefinitionId. Atlas is deployed only by that release, so it is the build running on the
+      environment under test.
 
-    Sets the job variable AtlasBuildId. Uses the job's OAuth token ($env:SYSTEM_ACCESSTOKEN), whose identity needs
-    View releases on the release definition.
+    Sets the job variables AtlasBuildId and AtlasBuildNumber. Uses the job's OAuth token ($env:SYSTEM_ACCESSTOKEN), whose
+    identity needs View builds on the build pipeline and View releases on the release definition.
 #>
 param(
-    # A build id, or 'latest'.
+    # A build number, a build id, or 'latest'.
     [Parameter(Mandatory)] [string] $AtlasBuildId,
-    # The Atlas build pipeline: the release artifact taken is a build of it.
+    # The Atlas build pipeline: the build must be one of its builds.
     [Parameter(Mandatory)] [int] $BuildPipelineId,
     [Parameter(Mandatory)] [int] $ReleaseDefinitionId,
     # The release stage that deploys the environment under test.
@@ -24,42 +26,58 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-if ($AtlasBuildId -ne 'latest') {
-    if ($AtlasBuildId -notmatch '^\d+$') {
-        throw "atlasBuildId must be a build id or 'latest', not '$AtlasBuildId'"
-    }
-    Write-Host "Atlas build $AtlasBuildId, as asked"
-    Write-Host "##vso[task.setvariable variable=AtlasBuildId]$AtlasBuildId"
-    return
-}
-
-# The Release API is served by the vsrm host of the organisation.
 $collectionUri = $env:SYSTEM_TEAMFOUNDATIONCOLLECTIONURI.TrimEnd('/')
+$project = [Uri]::EscapeDataString($env:SYSTEM_TEAMPROJECT)
+# The Release API is served by the vsrm host of the organisation.
 $releaseUri = $collectionUri -replace '://dev\.azure\.com/', '://vsrm.dev.azure.com/' -replace '\.visualstudio\.com', '.vsrm.visualstudio.com'
-$uri = "$releaseUri/$([Uri]::EscapeDataString($env:SYSTEM_TEAMPROJECT))/_apis/release/deployments" +
-    "?definitionId=$ReleaseDefinitionId&definitionEnvironmentId=$ReleaseEnvironmentId" +
-    "&deploymentStatus=succeeded&queryOrder=descending&`$top=1&api-version=7.1"
 
-try {
-    $deployments = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" }
-}
-catch {
-    $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 'no response' }
-    throw "GET $uri failed ($status): $($_.ErrorDetails.Message) $($_.Exception.Message). The pipeline's identity needs View releases on release definition $ReleaseDefinitionId."
-}
-if ($deployments.count -eq 0) {
-    throw "Release definition $ReleaseDefinitionId has no successful deployment to environment ${ReleaseEnvironmentId}: run the pipeline with an Atlas build id."
+function Invoke-AdoGet([string] $uri, [string] $permission) {
+    try {
+        return Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" }
+    }
+    catch {
+        $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 'no response' }
+        throw "GET $uri failed ($status): $($_.ErrorDetails.Message) $($_.Exception.Message). The pipeline's identity needs $permission."
+    }
 }
 
-$deployment = $deployments.value[0]
-$build = $deployment.release.artifacts |
-    Where-Object { $_.type -eq 'Build' -and $_.definitionReference.definition.id -eq "$BuildPipelineId" } |
-    Select-Object -First 1
-if (-not $build) {
-    throw "$($deployment.release.name) has no artifact of build pipeline ${BuildPipelineId}: run the pipeline with an Atlas build id."
+$value = $AtlasBuildId.Trim()
+$source = 'as asked'
+
+if ($value -eq 'latest') {
+    $deployments = Invoke-AdoGet ("$releaseUri/$project/_apis/release/deployments" +
+        "?definitionId=$ReleaseDefinitionId&definitionEnvironmentId=$ReleaseEnvironmentId" +
+        "&deploymentStatus=succeeded&queryOrder=descending&`$top=1&api-version=7.1") "View releases on release definition $ReleaseDefinitionId"
+    if ($deployments.count -eq 0) {
+        throw "Release definition $ReleaseDefinitionId has no successful deployment to environment ${ReleaseEnvironmentId}: run the pipeline with an Atlas build number."
+    }
+    $deployment = $deployments.value[0]
+    $artifact = $deployment.release.artifacts |
+        Where-Object { $_.type -eq 'Build' -and $_.definitionReference.definition.id -eq "$BuildPipelineId" } |
+        Select-Object -First 1
+    if (-not $artifact) {
+        throw "$($deployment.release.name) has no artifact of build pipeline ${BuildPipelineId}: run the pipeline with an Atlas build number."
+    }
+    $buildId = $artifact.definitionReference.version.id
+    $source = "the last successful deployment to $($deployment.releaseEnvironment.name), $($deployment.release.name), completed $($deployment.completedOn)"
+}
+elseif ($value -match '^\d+$') {
+    $buildId = $value
+}
+else {
+    $builds = Invoke-AdoGet ("$collectionUri/$project/_apis/build/builds" +
+        "?definitions=$BuildPipelineId&buildNumber=$([Uri]::EscapeDataString($value))&api-version=7.1") "View builds on build pipeline $BuildPipelineId"
+    if ($builds.count -ne 1) {
+        throw "Build pipeline $BuildPipelineId has $($builds.count) builds numbered '$value': give a build number (e.g. 20261210.1), a build id or 'latest'."
+    }
+    $buildId = $builds.value[0].id
 }
 
-$reference = $build.definitionReference
-Write-Host ("Atlas build $($reference.version.id) ($($reference.version.name), $($reference.branch.name)): the last successful " +
-    "deployment to $($deployment.releaseEnvironment.name), $($deployment.release.name), completed $($deployment.completedOn)")
-Write-Host "##vso[task.setvariable variable=AtlasBuildId]$($reference.version.id)"
+$build = Invoke-AdoGet "$collectionUri/$project/_apis/build/builds/$($buildId)?api-version=7.1" "View builds on build pipeline $BuildPipelineId"
+if ($build.definition.id -ne $BuildPipelineId) {
+    throw "Build $buildId ($($build.buildNumber)) is a build of '$($build.definition.name)', not of build pipeline $BuildPipelineId."
+}
+
+Write-Host "Atlas build $($build.buildNumber) (id $($build.id), $($build.sourceBranch), $($build.result)): $source"
+Write-Host "##vso[task.setvariable variable=AtlasBuildId]$($build.id)"
+Write-Host "##vso[task.setvariable variable=AtlasBuildNumber]$($build.buildNumber)"
