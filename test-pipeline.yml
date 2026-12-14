@@ -28,11 +28,8 @@ extends:
       '[DEV-ATLAS] Atlas E2E Tests':
         variableGroup: 'DEV-ATLAS Atlas E2E Tests'
         serviceConnection: 'Atlas Dev WIF'
-        # The Atlas build pipeline (build-pipeline.yml of the Atlas repository), in this project.
-        atlasBuildPipelineId: 54
-        # The Atlas release definition ("Atlas Release") and its stage that deploys this environment (DEV): with
-        # atlasBuildId 'latest', the build of its last successful deployment is tested in process.
-        atlasReleaseDefinitionId: 1
+        # The stage of "Atlas Release" that deploys this environment: DEV 5, UAT 11, WMDA UAT 27. With atlasBuildId
+        # 'latest', the build of its last successful deployment is tested in process.
         atlasReleaseEnvironmentId: 5
     # categories: tag -> its categories. Each category is published as its own test run, tagged with its tag.
     testRuns:

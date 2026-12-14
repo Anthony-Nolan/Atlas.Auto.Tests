@@ -249,6 +249,10 @@ stages:
     # The tests take about 8 min; the timeout is for a run that hangs.
     timeoutInMinutes: 45
     variables:
+      # The Atlas build pipeline ("Atlas Build", build-pipeline.yml of the Atlas repository) and the release definition
+      # that deploys its builds ("Atlas Release"), in this project: the same for every environment.
+      atlasBuildPipelineId: 54
+      atlasReleaseDefinitionId: 1
       testsFolder: '$(Pipeline.Workspace)/AtlasTests/E2E/Atlas.MatchingAlgorithm.Test.DataRefresh'
       resultsFolder: '$(Agent.TempDirectory)/TestResults/inProcessDataRefresh'
     steps:
@@ -263,9 +267,10 @@ stages:
         filePath: 'pipeline/Resolve-AtlasBuild.ps1'
         arguments: >-
           -AtlasBuildId '${{ parameters.atlasBuildId }}'
-          -BuildPipelineId ${{ parameters.environments[variables['Build.DefinitionName']].atlasBuildPipelineId }}
-          -ReleaseDefinitionId ${{ parameters.environments[variables['Build.DefinitionName']].atlasReleaseDefinitionId }}
-          -ReleaseEnvironmentId ${{ parameters.environments[variables['Build.DefinitionName']].atlasReleaseEnvironmentId }}
+          -BuildPipelineId $(atlasBuildPipelineId)
+          -ReleaseDefinitionId $(atlasReleaseDefinitionId)
+          -ReleaseEnvironmentId '${{ parameters.environments[variables['Build.DefinitionName']].atlasReleaseEnvironmentId }}'
+          -PipelineName '$(Build.DefinitionName)'
       env:
         SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
@@ -280,7 +285,7 @@ stages:
       inputs:
         buildType: 'specific'
         project: '$(System.TeamProjectId)'
-        definition: ${{ parameters.environments[variables['Build.DefinitionName']].atlasBuildPipelineId }}
+        definition: '$(atlasBuildPipelineId)'
         buildVersionToDownload: 'specific'
         pipelineId: '$(AtlasBuildId)'
         artifactName: 'Tests'

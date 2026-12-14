@@ -20,11 +20,20 @@ param(
     # The Atlas build pipeline: the build must be one of its builds.
     [Parameter(Mandatory)] [int] $BuildPipelineId,
     [Parameter(Mandatory)] [int] $ReleaseDefinitionId,
-    # The release stage that deploys the environment under test.
-    [Parameter(Mandatory)] [int] $ReleaseEnvironmentId
+    # The release stage that deploys the environment under test: atlasReleaseEnvironmentId of the pipeline's entry in
+    # environments (test-pipeline.yml). Empty when the entry has none.
+    [string] $ReleaseEnvironmentId,
+    # The E2E pipeline, for the error when its entry has no release stage.
+    [string] $PipelineName
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($ReleaseEnvironmentId -notmatch '^\d+$') {
+    throw ("The environments entry of '$PipelineName' in test-pipeline.yml has no atlasReleaseEnvironmentId " +
+        "('$ReleaseEnvironmentId'): the id of the stage of release definition $ReleaseDefinitionId that deploys its " +
+        "environment (DEV 5, UAT 11, WMDA UAT 27).")
+}
 
 $collectionUri = $env:SYSTEM_TEAMFOUNDATIONCOLLECTIONURI.TrimEnd('/')
 $project = [Uri]::EscapeDataString($env:SYSTEM_TEAMPROJECT)
