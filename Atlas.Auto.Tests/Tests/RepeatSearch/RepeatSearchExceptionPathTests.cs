@@ -34,7 +34,7 @@ internal class RepeatSearchExceptionPathTests : RepeatSearchTestBase
     [Test]
     [RequiresAppSetting(FunctionAppTestSettings.OriginalResultsWaitInterval)]
     [RequiresAppSetting(FunctionAppTestSettings.MaxWaitForOriginalResults)]
-    [ManualTest("QA-1980")]
+    [TestinyCase(256)]
     [AutoTest("QA-2921")]
     public async Task RepeatSearch_UnknownOriginalSearch_FailsValidationAfterWait()
     {

@@ -30,7 +30,7 @@ internal class SearchExceptionPathTests : SearchTestBase
     /// one failed attempt, no match prediction, every event sent and none dead-lettered.
     /// </summary>
     [Test]
-    [ManualTest("QA-1980")]
+    [TestinyCase(256)]
     [AutoTest("QA-2920")]
     public async Task Search_InvalidPatientHla_FailsDuringMatching()
     {

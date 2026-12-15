@@ -1,3 +1,5 @@
+using Atlas.Auto.Tests.TestHelpers.Attributes;
+
 namespace Atlas.Auto.Tests.Tests.Scoring;
 
 [TestFixture]
@@ -9,6 +11,7 @@ internal class ScoringHappyPathTests : ScoringTestBase
     }
 
     [Test]
+    [TestinyCase(187, coverage: 50)]
     public async Task ScoreBatch_ScoresDonorBatch()
     {
         var steps = GetScoringTestSteps(nameof(ScoreBatch_ScoresDonorBatch));
@@ -16,6 +19,7 @@ internal class ScoringHappyPathTests : ScoringTestBase
     }
 
     [Test]
+    [TestinyCase(186, coverage: 50)]
     public async Task Score_ScoresDonor()
     {
         var steps = GetScoringTestSteps(nameof(Score_ScoresDonor));
