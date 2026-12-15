@@ -1,15 +1,17 @@
 <#
 .SYNOPSIS
-    Chooses the Atlas build whose in-process Data Refresh tests run: the one asked for, or the build of the last successful
-    deployment of the environment under test.
+    Chooses the Atlas build whose in-process Data Refresh tests run: the one asked for, or the build of the last deployment
+    of the environment under test that did not fail.
 
 .DESCRIPTION
     AtlasBuildId is one of:
     - a build number, e.g. 20261210.1, as the Atlas build pipeline shows it;
-    - a build id, e.g. 80442 (the release that deploys a build passes its id: queue_e2e_tests.ps1 -AtlasBuildId);
-    - 'latest' (a manual or scheduled run): the build of the last successful deployment of ReleaseEnvironmentId by the
-      release definition ReleaseDefinitionId. Atlas is deployed only by that release, so it is the build running on the
-      environment under test.
+    - a build id, e.g. 80442 (queue_e2e_tests.ps1 -AtlasBuildId);
+    - 'latest' (a manual or scheduled run, or a run the release queues): the build of the last deployment of
+      ReleaseEnvironmentId by the release definition ReleaseDefinitionId that succeeded, partially succeeded or is still
+      in progress. Atlas is deployed only by that release, so it is the build running on the environment under test, or
+      the one being deployed to it: the release queues its E2E run before its deployment ends, and a deployment whose
+      task with 'Continue on error' fails ends partially succeeded. A failed deployment is skipped.
 
     Sets the job variables AtlasBuildId and AtlasBuildNumber. Uses the job's OAuth token ($env:SYSTEM_ACCESSTOKEN), whose
     identity needs View builds on the build pipeline and View releases on the release definition.
@@ -29,7 +31,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-if ($ReleaseEnvironmentId -notmatch '^\d+$') {
+$value = $AtlasBuildId.Trim()
+$source = 'as asked'
+
+# Only 'latest' needs the release stage.
+if ($value -eq 'latest' -and $ReleaseEnvironmentId -notmatch '^\d+$') {
     throw ("The environments entry of '$PipelineName' in test-pipeline.yml has no atlasReleaseEnvironmentId " +
         "('$ReleaseEnvironmentId'): the id of the stage of release definition $ReleaseDefinitionId that deploys its " +
         "environment (DEV 5, UAT 11, WMDA UAT 27).")
@@ -50,15 +56,12 @@ function Invoke-AdoGet([string] $uri, [string] $permission) {
     }
 }
 
-$value = $AtlasBuildId.Trim()
-$source = 'as asked'
-
 if ($value -eq 'latest') {
     $deployments = Invoke-AdoGet ("$releaseUri/$project/_apis/release/deployments" +
         "?definitionId=$ReleaseDefinitionId&definitionEnvironmentId=$ReleaseEnvironmentId" +
-        "&deploymentStatus=succeeded&queryOrder=descending&`$top=1&api-version=7.1") "View releases on release definition $ReleaseDefinitionId"
+        "&deploymentStatus=succeeded,partiallySucceeded,inProgress&queryOrder=descending&`$top=1&api-version=7.1") "View releases on release definition $ReleaseDefinitionId"
     if ($deployments.count -eq 0) {
-        throw "Release definition $ReleaseDefinitionId has no successful deployment to environment ${ReleaseEnvironmentId}: run the pipeline with an Atlas build number."
+        throw "Release definition $ReleaseDefinitionId has no deployment to environment ${ReleaseEnvironmentId} that succeeded, partially succeeded or is in progress: run the pipeline with an Atlas build number."
     }
     $deployment = $deployments.value[0]
     $artifact = $deployment.release.artifacts |
@@ -68,7 +71,9 @@ if ($value -eq 'latest') {
         throw "$($deployment.release.name) has no artifact of build pipeline ${BuildPipelineId}: run the pipeline with an Atlas build number."
     }
     $buildId = $artifact.definitionReference.version.id
-    $source = "the last successful deployment to $($deployment.releaseEnvironment.name), $($deployment.release.name), completed $($deployment.completedOn)"
+    $state = if ($deployment.deploymentStatus -eq 'inProgress') { "started $($deployment.startedOn), in progress" }
+             else { "$($deployment.deploymentStatus) $($deployment.completedOn)" }
+    $source = "the last deployment to $($deployment.releaseEnvironment.name), $($deployment.release.name), $state"
 }
 elseif ($value -match '^\d+$') {
     $buildId = $value

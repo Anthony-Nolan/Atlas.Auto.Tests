@@ -9,9 +9,9 @@ parameters:
   type: boolean
   default: true
 # The Atlas build whose in-process Data Refresh tests run (Atlas.MatchingAlgorithm.Test.DataRefresh, from its "Tests"
-# artifact): its number (e.g. 20261210.1) or its id. The release that deploys a build passes its id
-# (queue_e2e_tests.ps1 -AtlasBuildId); 'latest' takes the
-# build of the last successful deployment of the environment under test (pipeline/Resolve-AtlasBuild.ps1).
+# artifact): its number (e.g. 20261210.1) or its id (queue_e2e_tests.ps1 -AtlasBuildId), or 'latest': the build of the
+# last deployment of the environment under test that succeeded, partially succeeded or is in progress, so a run the
+# release queues while it deploys tests the build being deployed (pipeline/Resolve-AtlasBuild.ps1).
 - name: atlasBuildId
   displayName: "Atlas build for the in-process Data Refresh tests: its number (e.g. 20261210.1) or id, or 'latest' (the build last deployed to the environment)"
   type: string
@@ -29,7 +29,7 @@ extends:
         variableGroup: 'DEV-ATLAS Atlas E2E Tests'
         serviceConnection: 'Atlas Dev WIF'
         # The stage of "Atlas Release" that deploys this environment: DEV 5, UAT 11, WMDA UAT 27. With atlasBuildId
-        # 'latest', the build of its last successful deployment is tested in process.
+        # 'latest', the build of its last deployment that did not fail is tested in process.
         atlasReleaseEnvironmentId: 5
       '[UAT-ATLAS] Atlas E2E Tests':
         variableGroup: 'UAT-ATLAS Atlas E2E Tests'
