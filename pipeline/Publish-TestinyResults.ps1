@@ -207,22 +207,29 @@ function Publish-Results {
 
     # 4. The statuses: add the missing cases to the run and change the status of the fully covered ones
     $current = Get-StatusesInRun @($cases.CaseId) $run
-    $changes = @()
+    $added = @()
+    $updated = @()
     foreach ($case in $cases) {
         $before = $current[$case.CaseId]
         $new = Select-NewStatus $case $before
-        if ($new) {
-            $changes += @{
-                ids    = @{ testcase_id = $case.CaseId; testrun_id = $runId }
-                mapped = @{ result_status = $new }
-            }
+        $ids = @{ testcase_id = $case.CaseId; testrun_id = $runId }
+        if ($new -and -not $before) {
+            # Testiny does not add a case without assigned_to. ANY: nobody in particular
+            $added += @{ ids = $ids; mapped = @{ result_status = $new; assigned_to = 'ANY' } }
+        }
+        elseif ($new) {
+            # Only the status: the case keeps its assignee
+            $updated += @{ ids = $ids; mapped = @{ result_status = $new } }
         }
         $beforeText = if ($before) { $before } else { 'not in the run' }
         $newText = if ($new) { $new } else { 'not changed' }
         Write-Host "TC-$($case.CaseId): tests $($case.Status), coverage $($case.Coverage) %, status $beforeText -> $newText"
     }
-    if ($changes) {
-        [void] (Invoke-Testiny Post '/testrun/mapping/bulk/testcase:testrun?op=add_or_update' $changes)
+    if ($added) {
+        [void] (Invoke-Testiny Post '/testrun/mapping/bulk/testcase:testrun?op=add' $added)
+    }
+    if ($updated) {
+        [void] (Invoke-Testiny Post '/testrun/mapping/bulk/testcase:testrun?op=update' $updated)
     }
 
     # 5. A comment on every case: create the comment, then attach it to the case in this run
@@ -232,7 +239,7 @@ function Publish-Results {
             @{ ids = @{ comment_id = $comment.id; testcase_id = $case.CaseId; testrun_id = $runId } }
         ))
     }
-    Write-Host "Written to Testiny: $($changes.Count) status(es), $($cases.Count) comment(s)"
+    Write-Host "Written to Testiny: $($added.Count) case(s) added, $($updated.Count) status(es) changed, $($cases.Count) comment(s)"
 }
 
 try {
