@@ -62,7 +62,7 @@ The test project connects directly to Atlas infrastructure rather than through d
 The pipeline can write the results of the automated tests to a Testiny test run, so nobody copies them by hand.
 
 - **How to use it:** run the pipeline with the number of the Testiny test run in the "Testiny test run" field (e.g. `29` for TR-29). With `none`, the default, there is no Testiny stage.
-- **What it does:** after the tests, also after failed ones, the **Testiny results** stage runs `pipeline/Publish-TestinyResults.ps1`. It finds the tests with a `[TestinyCase]` (see "Linking a test to its Testiny case" below) and updates their cases in that run:
+- **What it does:** after the Tests and the In-process Data Refresh stages, also when tests failed, the **Testiny results** stage runs `pipeline/Publish-TestinyResults.ps1`. It finds the tests with a `[TestinyCase]` (see "Linking a test to its Testiny case" below) and updates their cases in that run:
 
   | Tests of the case | Status of the case in the run |
   |---|---|

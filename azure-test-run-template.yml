@@ -237,11 +237,14 @@ stages:
           CATEGORIES_BY_TAG: ${{ convertToJson(testRun.categories) }}
 
 # Writes the results of the tests to the Testiny test run given for this pipeline run; without one there is no such stage.
-# Runs after failed tests too. Testiny problems are warnings. See "Testiny" in README.md.
+# Waits for both test stages, and runs after failed tests too: only the Tests stage must have run. Testiny problems are
+# warnings. See "Testiny" in README.md.
 - ${{ if ne(parameters.testinyRunId, 'none') }}:
   - stage: testinyResults
     displayName: "Testiny results"
-    dependsOn: tests
+    dependsOn:
+    - tests
+    - inProcessDataRefresh
     condition: and(not(canceled()), in(dependencies.tests.result, 'Succeeded', 'SucceededWithIssues', 'Failed'))
     variables:
     # Only here, not with the settings of the environment: the build stage writes those into appsettings.json, which is
