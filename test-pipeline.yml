@@ -8,17 +8,37 @@ parameters:
   displayName: "Change Atlas function app settings for the tests that need them (restarts those apps; off: the tests are skipped)"
   type: boolean
   default: true
+# The Atlas build whose in-process Data Refresh tests run (Atlas.MatchingAlgorithm.Test.DataRefresh, from its "Tests"
+# artifact): its number (e.g. 20261210.1) or its id. The release that deploys a build passes its id
+# (queue_e2e_tests.ps1 -AtlasBuildId); 'latest' takes the
+# build of the last successful deployment of the environment under test (pipeline/Resolve-AtlasBuild.ps1).
+- name: atlasBuildId
+  displayName: "Atlas build for the in-process Data Refresh tests: its number (e.g. 20261210.1) or id, or 'latest' (the build last deployed to the environment)"
+  type: string
+  default: 'latest'
 
 extends:
   template: azure-test-run-template.yml
   parameters:
     changeFunctionAppSettings: ${{ parameters.changeFunctionAppSettings }}
+    atlasBuildId: ${{ parameters.atlasBuildId }}
     # Pipeline name -> its environment: the variable group with its settings and the Azure service connection its tests
     # use. A pipeline needs its entry here before it can run. See "Pipeline Variables" in README.md.
     environments:
       '[DEV-ATLAS] Atlas E2E Tests':
         variableGroup: 'DEV-ATLAS Atlas E2E Tests'
         serviceConnection: 'Atlas Dev WIF'
+        # The stage of "Atlas Release" that deploys this environment: DEV 5, UAT 11, WMDA UAT 27. With atlasBuildId
+        # 'latest', the build of its last successful deployment is tested in process.
+        atlasReleaseEnvironmentId: 5
+      '[UAT-ATLAS] Atlas E2E Tests':
+        variableGroup: 'UAT-ATLAS Atlas E2E Tests'
+        serviceConnection: 'Atlas Uat WIF'
+        atlasReleaseEnvironmentId: 11
+      '[WMDA-UAT-ATLAS] Atlas E2E Tests':
+        variableGroup: 'WMDA-UAT-ATLAS Atlas E2E Tests'
+        serviceConnection: 'Atlas Uat WIF'
+        atlasReleaseEnvironmentId: 27
     # categories: tag -> its categories. Each category is published as its own test run, tagged with its tag.
     testRuns:
     - name: healthCheck

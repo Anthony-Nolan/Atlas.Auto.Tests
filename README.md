@@ -52,14 +52,19 @@ The test project connects directly to Atlas infrastructure rather than through d
 - 'Rerun failed jobs' runs only the categories that did not pass.
 - Every test run starts by removing the test donors earlier runs left behind, so two runs must not target the same Atlas at the same time.
 - Make sure to add a new Category of tests under its tag in `categories` of the appropriate test run.
+- Alongside, on an ubuntu agent of its own, the **In-process Data Refresh** stage runs the Data Refresh of an Atlas build end to end in its test process, against SQL Server, Azurite, the Service Bus emulator and Redis in containers. It needs nothing from the Atlas under test.
+  - It runs `Atlas.MatchingAlgorithm.Test.DataRefresh` from the "Tests" artifact of the Atlas build named by the `atlasBuildId` parameter, its number (e.g. `20261210.1`) or its id: the release passes the deployed build (`queue_e2e_tests.ps1 -AtlasBuildId`), and `latest` (the default, e.g. a manual run) takes the build of the last successful deployment of the environment under test by the Atlas release (`pipeline/Resolve-AtlasBuild.ps1`). See that project's `README.md` in the Atlas repository.
+  - The stage's log names the build by both, e.g. `20261210.1 (id 80442)`. A build from before ATL-643 has no such tests: the stage warns and runs nothing.
+  - `atlasReleaseEnvironmentId` in the pipeline's `environments` entry is the id of the stage of "Atlas Release" that deploys its environment: DEV 5, UAT 11, WMDA UAT 27. Without it the stage fails. The ids of the Atlas build pipeline (54) and of "Atlas Release" (1) are in `azure-test-run-template.yml`. The pipeline needs read access to the build's artifacts and View releases on the release definition.
 
 ### Pipeline Variables
-- Each pipeline's settings live in a variable group, not in the pipeline itself, and its tests sign in to Azure as a service connection. `environments` in `test-pipeline.yml` names both, by pipeline name:
+- Each pipeline's settings live in a variable group, not in the pipeline itself, and its tests sign in to Azure as a service connection. `environments` in `test-pipeline.yml` names both, by pipeline name, and the stage of "Atlas Release" that deploys the environment (for the In-process Data Refresh stage, above):
   ```yaml
   environments:
     '[DEV-ATLAS] Atlas E2E Tests':
       variableGroup: 'DEV-ATLAS Atlas E2E Tests'
       serviceConnection: 'Atlas Dev WIF'
+      atlasReleaseEnvironmentId: 5
   ```
   - A new pipeline needs its entry, in each branch it runs (e.g. before a `release/x.y.z` branch is cut for it). Without one, the run fails at once on the group line of `azure-test-run-template.yml`: "Unexpected value ''". Renaming a pipeline needs its entry renamed too.
   - Allow the pipeline to use both, in the group's and the service connection's "Pipeline permissions". Looking them up by the pipeline's own name means a run can only target its pipeline's environment.

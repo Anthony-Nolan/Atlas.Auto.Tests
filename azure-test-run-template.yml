@@ -17,6 +17,10 @@ parameters:
 - name: environments
   type: object
   default: {}
+# See test-pipeline.yml.
+- name: atlasBuildId
+  type: string
+  default: 'latest'
 
 # The settings of the environment under test. A pipeline with no entry in environments fails here, on this line:
 # "Unexpected value ''".
@@ -227,3 +231,91 @@ stages:
         env:
           SYSTEM_ACCESSTOKEN: $(System.AccessToken)
           CATEGORIES_BY_TAG: ${{ convertToJson(testRun.categories) }}
+
+# The Data Refresh of an Atlas build, run end to end in the test process: the Data Refresh function app and the precompute
+# worker, against SQL Server, Azurite, the Service Bus emulator and Redis in containers on the agent. It needs nothing
+# from the environment under test, so it runs alongside the other stages. The tests and the script that starts the
+# containers come from the "Tests" artifact of the Atlas build, so they always match that build. See
+# Atlas.MatchingAlgorithm.Test.DataRefresh/README.md in the Atlas repository.
+- stage: inProcessDataRefresh
+  displayName: "In-process Data Refresh"
+  dependsOn: []
+  jobs:
+  - job: InProcessDataRefresh
+    displayName: 'In-process Data Refresh tests'
+    # Linux containers
+    pool:
+      vmImage: 'ubuntu-latest'
+    # The tests take about 8 min; the timeout is for a run that hangs.
+    timeoutInMinutes: 45
+    variables:
+      # The Atlas build pipeline ("Atlas Build", build-pipeline.yml of the Atlas repository) and the release definition
+      # that deploys its builds ("Atlas Release"), in this project: the same for every environment.
+      atlasBuildPipelineId: 54
+      atlasReleaseDefinitionId: 1
+      testsFolder: '$(Pipeline.Workspace)/AtlasTests/E2E/Atlas.MatchingAlgorithm.Test.DataRefresh'
+      resultsFolder: '$(Agent.TempDirectory)/TestResults/inProcessDataRefresh'
+    steps:
+    # Only for pipeline/Resolve-AtlasBuild.ps1
+    - checkout: self
+      fetchDepth: 1
+
+    - task: PowerShell@2
+      displayName: 'Choose the Atlas build'
+      inputs:
+        pwsh: true
+        filePath: 'pipeline/Resolve-AtlasBuild.ps1'
+        arguments: >-
+          -AtlasBuildId '${{ parameters.atlasBuildId }}'
+          -BuildPipelineId $(atlasBuildPipelineId)
+          -ReleaseDefinitionId $(atlasReleaseDefinitionId)
+          -ReleaseEnvironmentId '${{ parameters.environments[variables['Build.DefinitionName']].atlasReleaseEnvironmentId }}'
+          -PipelineName '$(Build.DefinitionName)'
+      env:
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+    - task: UseDotNet@2
+      displayName: 'Install .NET SDK'
+      inputs:
+        packageType: 'sdk'
+        version: 10.0.x
+
+    - task: DownloadPipelineArtifact@2
+      displayName: 'Download the in-process tests of the Atlas build'
+      inputs:
+        buildType: 'specific'
+        project: '$(System.TeamProjectId)'
+        definition: '$(atlasBuildPipelineId)'
+        buildVersionToDownload: 'specific'
+        pipelineId: '$(AtlasBuildId)'
+        artifactName: 'Tests'
+        itemPattern: 'E2E/Atlas.MatchingAlgorithm.Test.DataRefresh/**'
+        targetPath: '$(Pipeline.Workspace)/AtlasTests'
+
+    # A build from before ATL-643 has no in-process tests: a warning, not a failure, so a deploy of an older branch to the
+    # environment doesn't fail every later run.
+    - bash: |
+        if [ ! -f "$(testsFolder)/run-in-containers.sh" ]; then
+          echo "##vso[task.logissue type=warning]Atlas build $(AtlasBuildNumber) (id $(AtlasBuildId)) has no in-process Data Refresh tests (E2E/Atlas.MatchingAlgorithm.Test.DataRefresh in its Tests artifact): not run"
+          echo "##vso[task.setvariable variable=HasTests]false"
+          exit 0
+        fi
+        echo "##vso[task.setvariable variable=HasTests]true"
+        cd "$(testsFolder)"
+        bash run-in-containers.sh "$(resultsFolder)"
+      displayName: 'Run the in-process Data Refresh tests'
+
+    - task: PublishTestResults@2
+      displayName: 'Publish test results'
+      condition: and(succeededOrFailed(), eq(variables['HasTests'], 'true'))
+      inputs:
+        testResultsFormat: VSTest
+        testResultsFiles: '**/*.trx'
+        searchFolder: '$(resultsFolder)'
+        testRunTitle: 'In-process Data Refresh'
+
+    # The logs of the apps of each test (telemetry, one file per app) and the memory of the containers.
+    - publish: '$(resultsFolder)'
+      displayName: 'Publish the logs of the apps'
+      condition: and(succeededOrFailed(), eq(variables['HasTests'], 'true'))
+      artifact: 'in-process-data-refresh-$(System.JobAttempt)'
