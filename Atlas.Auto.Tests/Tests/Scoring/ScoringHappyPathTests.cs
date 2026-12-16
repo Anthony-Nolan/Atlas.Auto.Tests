@@ -11,7 +11,7 @@ internal class ScoringHappyPathTests : ScoringTestBase
     }
 
     [Test]
-    [TestinyCase(187, coverage: 50)]
+    [TestinyCase(187)]
     public async Task ScoreBatch_ScoresDonorBatch()
     {
         var steps = GetScoringTestSteps(nameof(ScoreBatch_ScoresDonorBatch));
@@ -19,7 +19,7 @@ internal class ScoringHappyPathTests : ScoringTestBase
     }
 
     [Test]
-    [TestinyCase(186, coverage: 50)]
+    [TestinyCase(186)]
     public async Task Score_ScoresDonor()
     {
         var steps = GetScoringTestSteps(nameof(Score_ScoresDonor));

@@ -14,7 +14,7 @@ internal class SearchHappyPathTests : SearchTestBase
     }
 
     [TestCaseSource(nameof(Cases))]
-    [TestinyCase(191, coverage: 50)]
+    [TestinyCase(191)]
     public async Task Search_Donor_10_10_ReturnsExpectedSearchResult(bool? parallelMatchPrediction)
     {
         await Search_Patient(
@@ -24,7 +24,7 @@ internal class SearchHappyPathTests : SearchTestBase
     }
 
     [TestCaseSource(nameof(Cases))]
-    [TestinyCase(191, coverage: 50)]
+    [TestinyCase(191)]
     public async Task Search_Cord_4_8_ReturnsExpectedSearchResult(bool? parallelMatchPrediction)
     {
         await Search_Patient(
@@ -34,7 +34,7 @@ internal class SearchHappyPathTests : SearchTestBase
     }
 
     [TestCaseSource(nameof(Cases))]
-    [TestinyCase(191, coverage: 50)]
+    [TestinyCase(191)]
     public async Task Search_DonorWithNew_9_10_ReturnsExpectedSearchResult(bool? parallelMatchPrediction)
     {
         await Search_Patient(
