@@ -74,7 +74,7 @@ The pipeline can write the results of the automated tests to a Testiny test run,
   | none ran | not changed |
 
 - A case that is not in the run is added to it. Every case gets a comment with its tests and a link to the build.
-- The in-process Data Refresh tests run an Atlas build in containers, not on the environment of the run, and the comment says so, with the number of the build. A case with only such tests is not added to the run: add it by hand when the run needs it.
+- The in-process Data Refresh tests run an Atlas build in containers, not on the environment of the run, and the comment says so, with the number of the build.
 - A new result replaces the old one, also one set by hand. So give the AN UAT and the WMDA UAT pipeline different test runs, or the one that ends last wins.
 - After 'Rerun failed jobs' each test counts with its latest result.
 - Nothing is written to a closed test run, or to a run of another environment: its title must start with `testinyRunTitlePrefix` of the pipeline's `environments` entry (`DEV-Atlas-`, `UAT-Atlas-` for AN UAT, `WMDA-UAT-Atlas-` for WMDA UAT).

@@ -20,8 +20,7 @@
     A case that is not in the test run is added to it. Every case gets a comment with its tests and a link to the build.
 
     In-process tests run an Atlas build in containers, not on the environment of the test run. Their artifact has the
-    number of that build in the file in-process-atlas-build.txt, and the comment names it. A case that has only such
-    tests is not added to the test run: the run may leave it out because the environment does not support it.
+    number of that build in the file in-process-atlas-build.txt, and the comment names it.
 
     Nothing is written when the test run is closed or is not of the environment under test (its title does not start with
     RunTitlePrefix). A problem with Testiny is a warning: it never fails the build.
@@ -148,12 +147,11 @@ function Get-CaseResults($Tests) {
         $notStarted = @($caseTests | Where-Object { $_.Result -eq 'NotStarted' })
         $skipped = @($caseTests | Where-Object { $_.Result -eq 'Skipped' })
         @{
-            CaseId        = $caseId
-            Tests         = $caseTests
+            CaseId   = $caseId
+            Tests    = $caseTests
             # UNKNOWN is not a status of Testiny: Select-NewStatus never returns it
-            Status        = if ($failed) { 'FAILED' } elseif ($notStarted) { 'UNKNOWN' } elseif ($skipped) { 'SKIPPED' } else { 'PASSED' }
-            Coverage      = $percents[0]
-            OnlyInProcess = -not ($caseTests | Where-Object { -not $_.InProcessBuild })
+            Status   = if ($failed) { 'FAILED' } elseif ($notStarted) { 'UNKNOWN' } elseif ($skipped) { 'SKIPPED' } else { 'PASSED' }
+            Coverage = $percents[0]
         }
     }
 }
@@ -252,14 +250,8 @@ function Publish-Results {
     $current = Get-StatusesInRun @($cases.CaseId) $run
     $added = @()
     $updated = @()
-    $commented = @()
     foreach ($case in $cases) {
         $before = $current[$case.CaseId]
-        if (-not $before -and $case.OnlyInProcess) {
-            Write-Host "TC-$($case.CaseId): tests $($case.Status), in process only, not in the run: left out"
-            continue
-        }
-        $commented += $case
         $new = Select-NewStatus $case $before
         $ids = @{ testcase_id = $case.CaseId; testrun_id = $runId }
         if ($new -and -not $before) {
@@ -284,7 +276,7 @@ function Publish-Results {
     # 5. A comment on every case: create the comment, then attach it to the case in this run. A comment that fails does not
     # stop the others
     $commentCount = 0
-    foreach ($case in $commented) {
+    foreach ($case in $cases) {
         try {
             $comment = Invoke-Testiny Post '/comment' @{ project_id = $run.project_id; type = 'TEXT'; text = (Format-Comment $case) } -NoRetry
             [void] (Invoke-Testiny Post '/comment/mapping/bulk/comment:testcase:testrun?op=add' @(
