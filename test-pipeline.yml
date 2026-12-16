@@ -37,18 +37,14 @@ extends:
         # The stage of "Atlas Release" that deploys this environment: DEV 5, UAT 11, WMDA UAT 27. With atlasBuildId
         # 'latest', the build of its last deployment that did not fail is tested in process.
         atlasReleaseEnvironmentId: 5
-        # How the titles of the Testiny test runs of this environment start: results go to no other run.
-        testinyRunTitlePrefix: 'DEV-Atlas-'
       '[UAT-ATLAS] Atlas E2E Tests':
         variableGroup: 'UAT-ATLAS Atlas E2E Tests'
         serviceConnection: 'Atlas Uat WIF'
         atlasReleaseEnvironmentId: 11
-        testinyRunTitlePrefix: 'UAT-Atlas-'
       '[WMDA-UAT-ATLAS] Atlas E2E Tests':
         variableGroup: 'WMDA-UAT-ATLAS Atlas E2E Tests'
         serviceConnection: 'Atlas Uat WIF'
         atlasReleaseEnvironmentId: 27
-        testinyRunTitlePrefix: 'WMDA-UAT-Atlas-'
     # categories: tag -> its categories. Each category is published as its own test run, tagged with its tag.
     testRuns:
     - name: healthCheck

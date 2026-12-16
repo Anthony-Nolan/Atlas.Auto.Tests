@@ -281,7 +281,6 @@ stages:
           arguments: >-
             -ResultsFolder '$(Pipeline.Workspace)/test-results'
             -TestRunId '${{ parameters.testinyRunId }}'
-            -RunTitlePrefix '${{ parameters.environments[variables['Build.DefinitionName']].testinyRunTitlePrefix }}'
             -BuildNumber '$(Build.BuildNumber)'
             -BuildUrl '$(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)'
         env:

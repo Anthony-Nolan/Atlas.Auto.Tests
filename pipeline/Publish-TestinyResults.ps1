@@ -22,16 +22,13 @@
     In-process tests run an Atlas build in containers, not on the environment of the test run. Their artifact has the
     number of that build in the file in-process-atlas-build.txt, and the comment names it.
 
-    Nothing is written when the test run is closed or is not of the environment under test (its title does not start with
-    RunTitlePrefix). A problem with Testiny is a warning: it never fails the build.
+    Nothing is written when the test run is closed. A problem with Testiny is a warning: it never fails the build.
 #>
 param(
     # The folder with the downloaded test-results-<test run>-<attempt> artifacts.
     [Parameter(Mandatory)] [string] $ResultsFolder,
     # The number of the Testiny test run, e.g. 29 or TR-29.
     [Parameter(Mandatory)] [string] $TestRunId,
-    # How the titles of the Testiny runs of the environment under test start, e.g. DEV-Atlas-.
-    [Parameter(Mandatory)] [string] $RunTitlePrefix,
     [Parameter(Mandatory)] [string] $BuildNumber,
     [Parameter(Mandatory)] [string] $BuildUrl,
     [string] $ApiUri = 'https://app.testiny.io/api/v1'
@@ -225,11 +222,8 @@ function Publish-Results {
         return
     }
 
-    # 2. The test run: open, and of the environment under test
+    # 2. The test run must be open
     $run = Invoke-Testiny Get "/testrun/$runId"
-    if (-not $run.title.StartsWith($RunTitlePrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "TR-$runId is '$($run.title)', not a run of this environment ('$RunTitlePrefix...'): nothing written"
-    }
     if ($run.is_closed) {
         throw "TR-$runId '$($run.title)' is closed: nothing written"
     }

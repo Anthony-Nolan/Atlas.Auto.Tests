@@ -77,7 +77,7 @@ The pipeline can write the results of the automated tests to a Testiny test run,
 - The in-process Data Refresh tests run an Atlas build in containers, not on the environment of the run, and the comment says so, with the number of the build.
 - A new result replaces the old one, also one set by hand. So give the AN UAT and the WMDA UAT pipeline different test runs, or the one that ends last wins.
 - After 'Rerun failed jobs' each test counts with its latest result.
-- Nothing is written to a closed test run, or to a run of another environment: its title must start with `testinyRunTitlePrefix` of the pipeline's `environments` entry (`DEV-Atlas-`, `UAT-Atlas-` for AN UAT, `WMDA-UAT-Atlas-` for WMDA UAT).
+- Nothing is written to a closed test run.
 - A problem with Testiny is a warning on the build and never fails it.
 - **Set-up, once:** a variable group `Testiny` with the secret variable `Testiny.ApiKey`, which each pipeline that uses it may access. The key belongs to a Testiny user, and the results are shown as written by that user. Never put it in the variable group of an environment: those end up in the published `appsettings.json`.
 
@@ -89,7 +89,6 @@ The pipeline can write the results of the automated tests to a Testiny test run,
       variableGroup: 'DEV-ATLAS Atlas E2E Tests'
       serviceConnection: 'Atlas Dev WIF'
       atlasReleaseEnvironmentId: 5
-      testinyRunTitlePrefix: 'DEV-Atlas-'
   ```
   - A new pipeline needs its entry, in each branch it runs (e.g. before a `release/x.y.z` branch is cut for it). Without one, the run fails at once on the group line of `azure-test-run-template.yml`: "Unexpected value ''". Renaming a pipeline needs its entry renamed too.
   - Allow the pipeline to use both, in the group's and the service connection's "Pipeline permissions". Looking them up by the pipeline's own name means a run can only target its pipeline's environment.
