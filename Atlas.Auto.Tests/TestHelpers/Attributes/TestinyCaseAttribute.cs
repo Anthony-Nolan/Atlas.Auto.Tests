@@ -16,7 +16,8 @@ internal class TestinyCaseAttribute : PropertyAttribute
     /// <param name="caseId">The number of the Testiny case, without "TC-".</param>
     /// <param name="coverage">
     /// How much of the case all its automated tests check together, in percent, roughly: write the same number on each of them.
-    /// Below 100 the pipeline only adds a comment to the case and never changes its status: the rest is still checked by hand.
+    /// Above 85 the pipeline writes the result to the case: what is not covered is minor. At 85 or below it only adds a
+    /// comment and never changes the status: the rest is still checked by hand.
     /// </param>
     public TestinyCaseAttribute(int caseId, int coverage = FullCoverage) : base(PropertyName, caseId.ToString())
     {

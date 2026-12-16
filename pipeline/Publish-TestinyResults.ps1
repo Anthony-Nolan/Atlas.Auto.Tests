@@ -13,7 +13,7 @@
     - any of its tests failed             -> FAILED
     - all of its tests passed             -> PASSED
     - some were skipped, none failed      -> SKIPPED, but only when the case has no result yet
-    - the case is covered less than 100 % -> its status is not changed
+    - the case is covered 85 % or less    -> its status is not changed
     - none of its tests ran               -> nothing
     A case that is not in the test run is added to it. Every case gets a comment with its tests and a link to the build.
 
@@ -35,6 +35,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $fullCoverage = 100
+# The tests set the status of a case only when they cover more of it than this, in percent: what is left out is then minor.
+$commentOnlyCoverage = 85
 $maxTries = 3
 $retryDelaySeconds = 10
 
@@ -144,7 +146,7 @@ function Get-StatusesInRun([int[]] $CaseIds, $Run) {
 # The status to write for a case, or nothing when its status stays as it is.
 function Select-NewStatus($Case, [string] $CurrentStatus) {
     $isInRun = [bool] $CurrentStatus
-    if ($Case.Coverage -lt $fullCoverage) {
+    if ($Case.Coverage -le $commentOnlyCoverage) {
         # Only add the case to the run: people set its status
         if (-not $isInRun) { return 'NOTRUN' }
         return
@@ -161,8 +163,11 @@ function Format-Comment($Case) {
     # The first line tells Testiny that the text is markdown
     $lines = @('<!--markdown-->', "Automated tests: $passed of $($Case.Tests.Count) passed in [build $BuildNumber]($BuildUrl).", '')
     $lines += $Case.Tests | ForEach-Object { "- $($_.Result): ``$($_.Name)``" }
-    if ($Case.Coverage -lt $fullCoverage) {
+    if ($Case.Coverage -le $commentOnlyCoverage) {
         $lines += '', "The tests cover about $($Case.Coverage) % of this case, so they do not change its status: check the rest by hand."
+    }
+    elseif ($Case.Coverage -lt $fullCoverage) {
+        $lines += '', "The tests cover about $($Case.Coverage) % of this case: its status does not include the steps they leave out."
     }
     return $lines -join "`n"
 }

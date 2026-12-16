@@ -69,7 +69,7 @@ The pipeline can write the results of the automated tests to a Testiny test run,
   | any failed | Failed |
   | all passed | Passed |
   | some skipped, none failed | Skipped, only when the case has no result yet |
-  | the case is covered less than 100 % | not changed |
+  | the case is covered 85 % or less | not changed |
   | none ran | not changed |
 
 - A case that is not in the run is added to it. Every case gets a comment with its tests and a link to the build.
@@ -144,8 +144,8 @@ Please refer to the [contribution guidelines on the main Atlas repository](https
 
 #### Linking a test to its Testiny case
 - Put `[TestinyCase(252)]` on a test that automates the manual case TC-252. Several tests can have the same case, and a test can have several cases.
-- In Atlas, link a case only when its tests cover all of it: with the link, green tests mark the case as Passed. A partly automated case stays without a link and is run by hand.
-- For projects that also link partly covered cases there is `coverage`, in percent for all tests of the case together, e.g. `[TestinyCase(252, coverage: 50)]`. Below 100 the status of the case is not changed.
+- In Atlas, link a case only when its tests cover all of it, or leave out only minor steps: with the link, green tests mark the case as Passed. Any other partly automated case stays without a link and is run by hand.
+- When the tests leave something out, give the `coverage`, in percent for all tests of the case together, e.g. `[TestinyCase(99, coverage: 90)]`. Above 85 the tests set the status of the case, and the comment says that they do not cover all of it. At 85 or below the case only gets a comment.
 - `[AutoTest("QA-2857")]` next to it names the test's own Jira ticket.
 
 #### Search-related Tests
