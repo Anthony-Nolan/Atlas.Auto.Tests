@@ -27,8 +27,6 @@ internal class PrecomputedGenotypeSetTests : SearchTestBase
     /// it alone. The edit moves the donor off that typing, so a later run does not find it either.
     /// </remarks>
     [Test]
-    [TestinyCase(106)]
-    [TestinyCase(107)]
     [AutoTest("QA-2881")]
     [RequiresAppInsights]
     [RequiresDonorGenotypePrecomputation]

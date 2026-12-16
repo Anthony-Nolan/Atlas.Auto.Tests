@@ -144,8 +144,8 @@ Please refer to the [contribution guidelines on the main Atlas repository](https
 
 #### Linking a test to its Testiny case
 - Put `[TestinyCase(252)]` on a test that automates the manual case TC-252. Several tests can have the same case, and a test can have several cases.
-- The tests are taken to cover the whole case (100 %), and all Atlas cases are. When they cover only a part, say how much they check together, roughly, e.g. `[TestinyCase(252, coverage: 50)]`, the same number on each test of the case. The status of the case is then not changed.
-- Change the number when a new test covers more of the case.
+- In Atlas, link a case only when its tests cover all of it: with the link, green tests mark the case as Passed. A partly automated case stays without a link and is run by hand.
+- For projects that also link partly covered cases there is `coverage`, in percent for all tests of the case together, e.g. `[TestinyCase(252, coverage: 50)]`. Below 100 the status of the case is not changed.
 - `[AutoTest("QA-2857")]` next to it names the test's own Jira ticket.
 
 #### Search-related Tests

@@ -20,7 +20,6 @@ internal class RepeatSearchHappyPathTests : RepeatSearchTestBase
 
     [Category($"{TestCategoryPrefix}_Adult")]
     [TestCaseSource(nameof(Cases))]
-    [TestinyCase(192)]
     public async Task RepeatSearch_Donor_10_10_IdentifiedExpectedChanges(bool? parallelMatchPrediction)
     {
         await RunRepeatSearch(
@@ -31,7 +30,6 @@ internal class RepeatSearchHappyPathTests : RepeatSearchTestBase
 
     [Category($"{TestCategoryPrefix}_Cord")]
     [TestCaseSource(nameof(Cases))]
-    [TestinyCase(192)]
     public async Task RepeatSearch_Cord_4_8_IdentifiedExpectedChanges(bool? parallelMatchPrediction)
     {
         await RunRepeatSearch(
