@@ -48,7 +48,7 @@ extends:
         variableGroup: 'WMDA-UAT-ATLAS Atlas E2E Tests'
         serviceConnection: 'Atlas Uat WIF'
         atlasReleaseEnvironmentId: 27
-        testinyRunTitlePrefix: 'UAT-Atlas-'
+        testinyRunTitlePrefix: 'WMDA-UAT-Atlas-'
     # categories: tag -> its categories. Each category is published as its own test run, tagged with its tag.
     testRuns:
     - name: healthCheck

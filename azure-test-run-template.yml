@@ -369,6 +369,21 @@ stages:
         searchFolder: '$(resultsFolder)'
         testRunTitle: 'In-process Data Refresh'
 
+    # For the 'Testiny results' stage, which reads the test-results-* artifacts: the NUnit XML, and the number of the Atlas
+    # build, which tells it that the tests ran in process. An older Atlas build writes no NUnit XML.
+    - bash: |
+        if ls "$(resultsFolder)"/nunit/*.xml > /dev/null 2>&1; then
+          echo "$(AtlasBuildNumber)" > "$(resultsFolder)/nunit/in-process-atlas-build.txt"
+          echo "##vso[task.setvariable variable=HasNUnitResults]true"
+        fi
+      displayName: 'Prepare the results for Testiny'
+      condition: and(succeededOrFailed(), eq(variables['HasTests'], 'true'))
+
+    - publish: '$(resultsFolder)/nunit'
+      displayName: 'Publish the results for Testiny'
+      condition: and(succeededOrFailed(), eq(variables['HasNUnitResults'], 'true'))
+      artifact: 'test-results-inProcessDataRefresh-$(System.JobAttempt)'
+
     # The logs of the apps of each test (telemetry, one file per app) and the memory of the containers.
     - publish: '$(resultsFolder)'
       displayName: 'Publish the logs of the apps'
