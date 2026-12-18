@@ -22,7 +22,7 @@ internal class DataRefreshResultTests : TestBase
     /// null-expressing alleles has none, as Atlas intends).
     /// </summary>
     [Test]
-    [ManualTest("QA-2423")]
+    [TestinyCase(257)]
     [AutoTest("QA-2963")]
     public async Task DataRefresh_NewAlleleDonors_HaveNoPGroupsInMatching()
     {

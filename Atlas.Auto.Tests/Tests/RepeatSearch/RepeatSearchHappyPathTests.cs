@@ -46,7 +46,7 @@ internal class RepeatSearchHappyPathTests : RepeatSearchTestBase
     [Category($"{TestCategoryPrefix}_Adult")]
     [TestCase(true, TestName = "{m} (new)")]
     [TestCase(false, TestName = "{m} (old)")]
-    [ManualTest("QA-1889")]
+    [TestinyCase(255)]
     [AutoTest("QA-2964")]
     public async Task RepeatSearch_Donor_10_10_TracksSuccessfulRepeatSearch(bool parallelMatchPrediction)
     {

@@ -63,7 +63,7 @@ internal class DiffModeHappyPathTests : DonorImportTestBase
     /// checking each change through donor store, Service Bus and the active matching database.
     /// </summary>
     [Test]
-    [ManualTest("QA-1926")]
+    [TestinyCase(252)]
     [AutoTest("QA-2857")]
     public async Task DonorImport_DiffMode_CreateDeleteUpsertWithExpandedHla_PropagatesUpdates()
     {
@@ -153,7 +153,7 @@ internal class DiffModeHappyPathTests : DonorImportTestBase
     /// database: NEW is stored as an HLA name with no P groups, every known allele of the donor keeps its P groups.
     /// </summary>
     [Test]
-    [ManualTest("QA-2423")]
+    [TestinyCase(257)]
     [AutoTest("QA-2962")]
     public async Task DonorImport_DiffMode_NewAllele_HasNoPGroupsInMatching()
     {

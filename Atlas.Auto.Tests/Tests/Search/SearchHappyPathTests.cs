@@ -78,7 +78,7 @@ internal class SearchHappyPathTests : SearchTestBase
     /// <param name="parallelMatchPrediction">True: parallel (new), false: sequential (old).</param>
     [TestCase(true, TestName = "{m} (new)")]
     [TestCase(false, TestName = "{m} (old)")]
-    [ManualTest("QA-1888")]
+    [TestinyCase(254)]
     [AutoTest("QA-2936")]
     public async Task Search_Donor_10_10_TracksSuccessfulSearch(bool parallelMatchPrediction)
     {
@@ -99,7 +99,7 @@ internal class SearchHappyPathTests : SearchTestBase
     /// and no final results.
     /// </summary>
     [Test]
-    [ManualTest("QA-1888")]
+    [TestinyCase(254)]
     [AutoTest("QA-2937")]
     public async Task Search_WithoutMatchPrediction_TracksMatchingOnly()
     {

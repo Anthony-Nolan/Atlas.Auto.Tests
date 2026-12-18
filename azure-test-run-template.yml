@@ -21,6 +21,10 @@ parameters:
 - name: atlasBuildId
   type: string
   default: 'latest'
+# See test-pipeline.yml.
+- name: testinyRunId
+  type: string
+  default: 'none'
 
 # The settings of the environment under test. A pipeline with no entry in environments fails here, on this line:
 # "Unexpected value ''".
@@ -206,7 +210,7 @@ stages:
             -Categories '$(${{ testRun.name }}TestCategories)'
             -OtherTitle '${{ testRun.name }}'
 
-      # Read by 'choose test categories' of a rerun
+      # Read by 'choose test categories' of a rerun and by the 'Testiny results' stage
       - task: PublishPipelineArtifact@1
         displayName: '${{ testRun.displayName }}: publish test results'
         condition: and(succeededOrFailed(), eq(variables['${{ testRun.name }}RunsTests'], 'true'))
@@ -231,6 +235,56 @@ stages:
         env:
           SYSTEM_ACCESSTOKEN: $(System.AccessToken)
           CATEGORIES_BY_TAG: ${{ convertToJson(testRun.categories) }}
+
+# Writes the results of the tests to the Testiny test run given for this pipeline run; without one there is no such stage.
+# Waits for both test stages, and runs after failed tests too: only the Tests stage must have run. Testiny problems are
+# warnings. See "Testiny" in README.md.
+- ${{ if ne(parameters.testinyRunId, 'none') }}:
+  - stage: testinyResults
+    displayName: "Testiny results"
+    dependsOn:
+    - tests
+    - inProcessDataRefresh
+    condition: and(not(canceled()), in(dependencies.tests.result, 'Succeeded', 'SucceededWithIssues', 'Failed'))
+    variables:
+    # Only here, not with the settings of the environment: the build stage writes those into appsettings.json, which is
+    # published, and this group holds a secret (Testiny.ApiKey).
+    - group: 'Testiny'
+    jobs:
+    - job: TestinyResults
+      displayName: 'Write the results to Testiny'
+      pool:
+        vmImage: 'ubuntu-latest'
+      timeoutInMinutes: 10
+      steps:
+      - checkout: none
+
+      - download: current
+        displayName: 'Download pipeline scripts'
+        artifact: pipeline-scripts
+
+      # The results of every attempt; the script takes the latest result of each test
+      - task: DownloadPipelineArtifact@2
+        displayName: 'Download test results'
+        continueOnError: true
+        inputs:
+          buildType: 'current'
+          itemPattern: 'test-results-*/**'
+          path: '$(Pipeline.Workspace)/test-results'
+
+      - task: PowerShell@2
+        displayName: 'Write the results to Testiny'
+        continueOnError: true
+        inputs:
+          pwsh: true
+          filePath: '$(Pipeline.Workspace)/pipeline-scripts/Publish-TestinyResults.ps1'
+          arguments: >-
+            -ResultsFolder '$(Pipeline.Workspace)/test-results'
+            -TestRunId '${{ parameters.testinyRunId }}'
+            -BuildNumber '$(Build.BuildNumber)'
+            -BuildUrl '$(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)'
+        env:
+          TESTINY_API_KEY: $(Testiny.ApiKey)
 
 # The Data Refresh of an Atlas build, run end to end in the test process: the Data Refresh function app and the precompute
 # worker, against SQL Server, Azurite, the Service Bus emulator and Redis in containers on the agent. It needs nothing
@@ -313,6 +367,21 @@ stages:
         testResultsFiles: '**/*.trx'
         searchFolder: '$(resultsFolder)'
         testRunTitle: 'In-process Data Refresh'
+
+    # For the 'Testiny results' stage, which reads the test-results-* artifacts: the NUnit XML, and the number of the Atlas
+    # build, which tells it that the tests ran in process. An older Atlas build writes no NUnit XML.
+    - bash: |
+        if ls "$(resultsFolder)"/nunit/*.xml > /dev/null 2>&1; then
+          echo "$(AtlasBuildNumber)" > "$(resultsFolder)/nunit/in-process-atlas-build.txt"
+          echo "##vso[task.setvariable variable=HasNUnitResults]true"
+        fi
+      displayName: 'Prepare the results for Testiny'
+      condition: and(succeededOrFailed(), eq(variables['HasTests'], 'true'))
+
+    - publish: '$(resultsFolder)/nunit'
+      displayName: 'Publish the results for Testiny'
+      condition: and(succeededOrFailed(), eq(variables['HasNUnitResults'], 'true'))
+      artifact: 'test-results-inProcessDataRefresh-$(System.JobAttempt)'
 
     # The logs of the apps of each test (telemetry, one file per app) and the memory of the containers.
     - publish: '$(resultsFolder)'

@@ -58,6 +58,29 @@ The test project connects directly to Atlas infrastructure rather than through d
   - 'Rerun failed jobs' chooses the `latest` build again: after a deployment in between, the rerun tests the new build. Its log names the build.
   - `atlasReleaseEnvironmentId` in the pipeline's `environments` entry is the id of the stage of "Atlas Release" that deploys its environment: DEV 5, UAT 11, WMDA UAT 27. Without it the stage fails with `latest`; a build number or id needs none. The ids of the Atlas build pipeline (54) and of "Atlas Release" (1) are in `azure-test-run-template.yml`. The pipeline needs read access to the build's artifacts and View releases on the release definition.
 
+### Testiny
+The pipeline can write the results of the automated tests to a Testiny test run, so nobody copies them by hand.
+
+- **How to use it:** run the pipeline with the number of the Testiny test run in the "Testiny test run" field (e.g. `29` for TR-29). With `none`, the default, there is no Testiny stage.
+- **What it does:** after the Tests and the In-process Data Refresh stages, also when tests failed, the **Testiny results** stage runs `pipeline/Publish-TestinyResults.ps1`. It finds the tests with a `[TestinyCase]` (see "Linking a test to its Testiny case" below) and updates their cases in that run:
+
+  | Tests of the case | Status of the case in the run |
+  |---|---|
+  | any failed | Failed |
+  | all passed | Passed |
+  | some skipped, none failed | Skipped, only when the case has no result yet |
+  | some did not run because a `[OneTimeSetUp]` failed, none failed | not changed |
+  | the case is covered 85 % or less | not changed |
+  | none ran | not changed |
+
+- A case that is not in the run is added to it. Every case gets a comment with its tests and a link to the build.
+- The in-process Data Refresh tests run an Atlas build in containers, not on the environment of the run, and the comment says so, with the number of the build.
+- A new result replaces the old one, also one set by hand. So give the AN UAT and the WMDA UAT pipeline different test runs, or the one that ends last wins.
+- After 'Rerun failed jobs' each test counts with its latest result.
+- Nothing is written to a closed test run.
+- A problem with Testiny is a warning on the build and never fails it.
+- **Set-up, once:** a variable group `Testiny` with the secret variable `Testiny.ApiKey`, which each pipeline that uses it may access. The key belongs to a Testiny user, and the results are shown as written by that user. Never put it in the variable group of an environment: those end up in the published `appsettings.json`.
+
 ### Pipeline Variables
 - Each pipeline's settings live in a variable group, not in the pipeline itself, and its tests sign in to Azure as a service connection. `environments` in `test-pipeline.yml` names both, by pipeline name, and the stage of "Atlas Release" that deploys the environment (for the In-process Data Refresh stage, above):
   ```yaml
@@ -118,6 +141,12 @@ Please refer to the [contribution guidelines on the main Atlas repository](https
 - Add the `[Parallelizable]` attribute to new test classes/ methods to allow tests to run in parallel locally.
 - Each test `Category` is executed parallel on the DevOps build pipeline, however the tests within a category are run sequentially.
   - Long running tests (over 20 mins each) should therefore be placed in their own `[Category]` to prevent timeouts. See `RepeatSearch_HappyPathTests` for an example.
+
+#### Linking a test to its Testiny case
+- Put `[TestinyCase(252)]` on a test that automates the manual case TC-252. Several tests can have the same case, and a test can have several cases.
+- In Atlas, link a case only when its tests cover all of it, or leave out only minor steps: with the link, green tests mark the case as Passed. Any other partly automated case stays without a link and is run by hand.
+- When the tests leave something out, give the `coverage`, in percent for all tests of the case together, e.g. `[TestinyCase(99, coverage: 90)]`. Above 85 the tests set the status of the case, and the comment says that they do not cover all of it. At 85 or below the case only gets a comment.
+- `[AutoTest("QA-2857")]` next to it names the test's own Jira ticket.
 
 #### Search-related Tests
 - To simplify the process of building and initiating searches, test search requests have been saved as json files to `Atlas.Auto.Tests\TestHelpers\SourceData\`.

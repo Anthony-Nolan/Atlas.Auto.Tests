@@ -9,6 +9,13 @@ internal class FunctionAppHelper(
     ArmClient armClient, AzureResourceSettings resourceSettings, PollyRetry pollyRetry, RetrySettings retry)
 {
     private const string RunningHostState = "Running";
+
+    /// <summary>
+    /// Azure can restart a function app twice after one change of its settings: on DEV the second host started 10 to 26 s after
+    /// the first one. A host that has run for this long is the last one.
+    /// </summary>
+    private static readonly TimeSpan StableHostUptime = TimeSpan.FromSeconds(40);
+
     private static readonly HttpClient HostStatusClient = new();
 
     public async Task<string?> GetAppSetting(string functionAppName, string settingKey)
@@ -18,7 +25,7 @@ internal class FunctionAppHelper(
     }
 
     /// <summary>
-    /// Sets the app settings in one update, so the function app restarts once; a null value removes its setting.
+    /// Sets the app settings in one update, not one per setting: each update restarts the function app. A null value removes its setting.
     /// </summary>
     public async Task SetAppSettings(string functionAppName, IReadOnlyDictionary<string, string?> values)
     {
@@ -39,8 +46,10 @@ internal class FunctionAppHelper(
     /// <summary>
     /// Azure restarts the function app to apply a setting, and the app reads its settings only on start.
     /// So we wait for a host that started after the change; until then an old host may still process messages.
+    /// Azure can restart it once more right after that, which would stop a test halfway, so the host must also be stable
+    /// (<see cref="StableHostUptime"/>).
     /// </summary>
-    /// <returns>True once a host started after the change is running; false if none did in time.</returns>
+    /// <returns>True once a stable host started after the change is running; false if there is none in time.</returns>
     public async Task<bool> SetAppSettingsAndWaitForRestart(string functionAppName, IReadOnlyDictionary<string, string?> values)
     {
         var description = string.Join(", ", values.Select(v => $"'{v.Key}' = '{v.Value ?? "(removed)"}'"));
@@ -55,19 +64,28 @@ internal class FunctionAppHelper(
         }, retry.ApiCall, $"Set {functionAppName} settings {description}");
 
         return await pollyRetry.WaitUntil(
-            async () => await GetRunningHostStartTime(functionAppName) > changedAt,
+            async () =>
+            {
+                var startedAt = await GetRunningHostStartTime(functionAppName);
+                return startedAt > changedAt && IsStable(startedAt);
+            },
             retry.FunctionAppRestart, $"Wait for {functionAppName} to restart after {changedAt:O}");
     }
 
     /// <summary>
     /// For settings that are already set: an earlier change may still be restarting the function app.
     /// </summary>
-    /// <returns>True once a host is running; false if none is in time.</returns>
-    public async Task<bool> WaitForRunningHost(string functionAppName)
+    /// <returns>True once a stable host is running; false if there is none in time.</returns>
+    public async Task<bool> WaitForStableHost(string functionAppName)
     {
         return await pollyRetry.WaitUntil(
-            async () => await GetRunningHostStartTime(functionAppName) != null,
-            retry.FunctionAppRestart, $"Wait for {functionAppName} host to run");
+            async () => IsStable(await GetRunningHostStartTime(functionAppName)),
+            retry.FunctionAppRestart, $"Wait for {functionAppName} host to run without a restart");
+    }
+
+    private static bool IsStable(DateTimeOffset? hostStartedAt)
+    {
+        return hostStartedAt != null && DateTimeOffset.UtcNow - hostStartedAt >= StableHostUptime;
     }
 
     /// <returns>

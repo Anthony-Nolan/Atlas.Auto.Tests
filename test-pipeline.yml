@@ -16,12 +16,18 @@ parameters:
   displayName: "Atlas build for the in-process Data Refresh tests: its number (e.g. 20261210.1) or id, or 'latest' (the build last deployed to the environment)"
   type: string
   default: 'latest'
+# 'none' and not empty: the run dialog asks for a value.
+- name: testinyRunId
+  displayName: "Testiny test run to write the results to: its number (e.g. 29 of TR-29), or 'none'"
+  type: string
+  default: 'none'
 
 extends:
   template: azure-test-run-template.yml
   parameters:
     changeFunctionAppSettings: ${{ parameters.changeFunctionAppSettings }}
     atlasBuildId: ${{ parameters.atlasBuildId }}
+    testinyRunId: ${{ parameters.testinyRunId }}
     # Pipeline name -> its environment: the variable group with its settings and the Azure service connection its tests
     # use. A pipeline needs its entry here before it can run. See "Pipeline Variables" in README.md.
     environments:

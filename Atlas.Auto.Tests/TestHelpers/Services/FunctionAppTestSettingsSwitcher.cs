@@ -146,7 +146,7 @@ internal class FunctionAppTestSettingsSwitcher(IServiceProvider provider)
         {
             // A run stopped right after it changed them may have left the function app restarting
             _logger.LogInformation("{AppName} settings are already set", appName);
-            if (!await _functionAppHelper.WaitForRunningHost(appName))
+            if (!await _functionAppHelper.WaitForStableHost(appName))
                 throw new InvalidOperationException($"{appName} host is not running");
             return;
         }

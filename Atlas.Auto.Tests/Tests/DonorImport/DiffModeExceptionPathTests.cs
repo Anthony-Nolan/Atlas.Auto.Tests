@@ -26,7 +26,7 @@ internal class DiffModeExceptionPathTests : DonorImportTestBase
     /// which keeps its original data.
     /// </summary>
     [Test]
-    [ManualTest("QA-1928")]
+    [TestinyCase(253)]
     [AutoTest("QA-2907")]
     public async Task DonorImport_DiffMode_CreateExistingDonor_FailsOnlyThatDonor()
     {
@@ -87,7 +87,7 @@ internal class DiffModeExceptionPathTests : DonorImportTestBase
     /// </remarks>
     [Test]
     [RequiresAppSetting(FunctionAppTestSettings.NotifyOnUntrackedDonorDeletion)]
-    [ManualTest("QA-1928")]
+    [TestinyCase(253)]
     [AutoTest("QA-2908")]
     public async Task DonorImport_DiffMode_DeleteUntrackedDonor_SendsNotification()
     {
@@ -187,7 +187,7 @@ internal class DiffModeExceptionPathTests : DonorImportTestBase
     /// imports only the valid donor.
     /// </summary>
     [Test]
-    [ManualTest("QA-1928")]
+    [TestinyCase(253)]
     [AutoTest("QA-2909")]
     public async Task DonorImport_DiffMode_DonorWithoutRequiredLocus_IsNotImported()
     {
@@ -243,7 +243,7 @@ internal class DiffModeExceptionPathTests : DonorImportTestBase
     /// but a broken structure fails as a whole: Atlas raises an alert and imports no donor.
     /// </summary>
     [TestCaseSource(nameof(InvalidFileStructures))]
-    [ManualTest("QA-2826")]
+    [TestinyCase(258)]
     public async Task DonorImport_DiffMode_InvalidFileStructure_RaisesAlert(FileStructure structure, string expectedAlertSummary)
     {
         var steps = GetDonorImportTestSteps(nameof(DonorImport_DiffMode_InvalidFileStructure_RaisesAlert));
